@@ -15,7 +15,9 @@ export type RoomId =
   | 'kitchen_2f'
   | 'warehouse_3f'
   | 'bedroom_3f'
-  | 'chimney_4f';
+  | 'chimney_4f'
+  | 'neighbor_yard'
+  | 'neighbor_house';
 
 export type FoodDishId = 'soup_rice' | 'noodles' | 'dumplings';
 
@@ -130,7 +132,12 @@ export type InteractableKind =
   | 'crate'
   | 'vase_porch'
   | 'front_door'
-  | 'chimney_peek';
+  | 'chimney_peek'
+  | 'neighbor_npc'
+  | 'mailbox'
+  | 'cat'
+  | 'neighbor_tea'
+  | 'gramophone';
 
 export interface InteractableItem {
   id: string;
@@ -169,10 +176,16 @@ export interface HouseInteractiveState {
   chimneyRingTimer: number;
   vases: (VaseStyleId | null)[];
   isNight: boolean;
+  mailboxOpen: boolean;
+  mailboxLetterIdx: number;
+  catHappyTimer: number;
+  gramophoneOn: boolean;
+  neighborCakeCount: number;
+  neighborFriendship: number;
 }
 
-// Expansive scrolling world: wide park + playground on the left, spacious 3-story house with dining room & climbable chimney, orchard on right!
-export const WORLD_WIDTH = 2560;
+// Expansive scrolling world: park + tent + yard on left, 3-story house in center, Neighbor's Garden & Cottage on right!
+export const WORLD_WIDTH = 3080;
 export const WORLD_HEIGHT = 820;
 
 // Enlarged classic rectangular 2-story house body capped by a triangular pitched roof (3F attic)
@@ -182,6 +195,19 @@ export const HOUSE_BODY = {
   topY: 348,
   baseY: 716,
   wallThickness: 14,
+} as const;
+
+// Charming Neighbor's Cozy Cutaway Cottage right next door on the right!
+export const NEIGHBOR_HOUSE = {
+  leftX: 2456,
+  rightX: 2968,
+  topY: 524,
+  baseY: 716,
+  wallThickness: 12,
+  roofApexX: 2712,
+  roofApexY: 340,
+  eaveLeftX: 2426,
+  eaveRightX: 2998,
 } as const;
 
 // Triangular roof sitting neatly on top of the rectangular house body (3rd floor attic)
@@ -228,12 +254,12 @@ export function getRoofInteriorBoundsAtY(
 export const FLOORS: Record<FloorNumber, FloorSpec> = {
   1: {
     floor: 1,
-    label: '一楼 & 室外草坪',
+    label: '一楼 · 室外草坪与邻居家',
     shortLabel: '1F',
     floorY: 716,
     ceilingY: 544,
     walkMinX: 72,
-    walkMaxX: 2138,
+    walkMaxX: 2936,
   },
   2: {
     floor: 2,
@@ -454,6 +480,32 @@ export const ROOMS: RoomSpec[] = [
     wallColor: '#8C4E3C',
     accentColor: '#D98B5F',
     floorColor: '#694436',
+  },
+  // Right-side Neighbor's Garden Lane & Neighbor's Cozy Cutaway Cottage!
+  {
+    id: 'neighbor_yard',
+    floor: 1,
+    name: '室外 · 邻里小院',
+    shortName: '邻里小院',
+    description: '走出小屋右侧花园门就是邻里小院！有红色信箱、开满绣球的花架和邻居的橘猫「橘宝」。',
+    minX: 2168,
+    maxX: 2456,
+    wallColor: '#DCECE8',
+    accentColor: '#4A7C82',
+    floorColor: '#98B88D',
+    isOutdoor: true,
+  },
+  {
+    id: 'neighbor_house',
+    floor: 1,
+    name: '邻居家 · 暖心茶室',
+    shortName: '邻居家',
+    description: '热心邻居小晴的青顶小屋！屋里有摆满草莓蛋糕的下午茶桌、黑胶唱片机和阳光窗边沙发。',
+    minX: 2456,
+    maxX: 2968,
+    wallColor: '#F7F0E4',
+    accentColor: '#4A7C82',
+    floorColor: '#C9A479',
   },
 ];
 
@@ -1004,6 +1056,83 @@ export const INTERACTABLES: InteractableItem[] = [
     actionLabelOn: '再吹一个大烟圈！',
     actionLabelOff: '在烟囱里吹大烟圈',
   },
+  // Neighbor's Garden Lane & Neighbor's Cozy Cottage Interactables!
+  {
+    id: 'neighbor_mailbox',
+    roomId: 'neighbor_yard',
+    floor: 1,
+    kind: 'mailbox',
+    name: '邻里红色信箱',
+    x: 2274,
+    y: 716,
+    width: 38,
+    height: 62,
+    interactRadius: 46,
+    actionLabelOn: '再看看邻居明信片',
+    actionLabelOff: '打开信箱看邻居来信',
+  },
+  {
+    id: 'neighbor_cat',
+    roomId: 'neighbor_yard',
+    floor: 1,
+    kind: 'cat',
+    name: '邻居的橘猫橘宝',
+    x: 2384,
+    y: 716,
+    width: 46,
+    height: 36,
+    interactRadius: 48,
+    actionLabelOn: '再撸一撸橘宝',
+    actionLabelOff: '摸摸邻居的橘猫橘宝',
+  },
+  {
+    id: 'neighbor_tea_table',
+    roomId: 'neighbor_house',
+    floor: 1,
+    kind: 'neighbor_tea',
+    name: '邻居家下午茶桌',
+    x: 2636,
+    y: 716,
+    width: 112,
+    height: 54,
+    interactRadius: 62,
+    actionLabelOn: '喝完起身走动',
+    actionLabelOff: '坐下喝茶吃草莓蛋糕',
+    characterPose: 'eat',
+    poseX: 2598,
+    poseY: 701,
+  },
+  {
+    id: 'neighbor_gramophone',
+    roomId: 'neighbor_house',
+    floor: 1,
+    kind: 'gramophone',
+    name: '复古黑胶唱片机',
+    x: 2776,
+    y: 716,
+    width: 54,
+    height: 76,
+    interactRadius: 48,
+    actionLabelOn: '暂停黑胶音乐',
+    actionLabelOff: '播放黑胶轻音乐',
+  },
+  {
+    id: 'neighbor_sofa',
+    roomId: 'neighbor_house',
+    floor: 1,
+    kind: 'sofa',
+    name: '邻居家窗边沙发',
+    x: 2886,
+    y: 716,
+    width: 82,
+    height: 50,
+    interactRadius: 50,
+    actionLabelOn: '起身走动',
+    actionLabelOff: '在邻居家沙发休息',
+    characterPose: 'sit',
+    poseX: 2886,
+    poseY: 700,
+  },
 ];
 
 export function createInitialInteractiveState(): HouseInteractiveState {
@@ -1026,5 +1155,11 @@ export function createInitialInteractiveState(): HouseInteractiveState {
     chimneyRingTimer: 0,
     vases: ['blue_porcelain', 'sunflower_clay', null, 'eucalyptus_stone'],
     isNight: false,
+    mailboxOpen: false,
+    mailboxLetterIdx: 0,
+    catHappyTimer: 0,
+    gramophoneOn: true,
+    neighborCakeCount: 2,
+    neighborFriendship: 1,
   };
 }

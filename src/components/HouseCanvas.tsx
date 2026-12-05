@@ -30,6 +30,14 @@ import {
   resolveHouseClickTarget,
   stepCharacterMovement,
 } from '../game/navigation';
+import {
+  NeighborInteractOutcome,
+  NeighborState,
+  createInitialNeighbor,
+  interactWithNeighbor,
+  isNearNeighbor,
+  stepNeighborNpc,
+} from '../game/neighbor';
 import { ParticleSystem, renderHouseScene } from '../game/renderer';
 import { soundEngine } from '../game/sound';
 
@@ -39,12 +47,14 @@ export interface HudSnapshot {
   pose: CharacterPose;
   activeItemId: string | null;
   nearestInteractable: InteractableItem | null;
+  neighborFollowing: boolean;
 }
 
 export interface HouseCanvasHandle {
   goToPark: () => void;
   goToTent: () => void;
   goToYard: () => void;
+  goToNeighbor: () => void;
   goToFloor: (floor: FloorNumber) => void;
   goToRoom: (roomId: RoomId) => void;
   interactCurrent: () => void;
@@ -61,6 +71,7 @@ interface HouseCanvasProps {
   showVaseHighlights: boolean;
   onHudChange: (snapshot: HudSnapshot) => void;
   onInteractItem: (item: InteractableItem, char: CharacterState) => void;
+  onInteractNeighbor: (outcome: NeighborInteractOutcome) => void;
   onVaseSpotClick: (spotIndex: number) => void;
   canvasHandleRef: React.RefObject<HouseCanvasHandle | null>;
 }
@@ -72,6 +83,7 @@ export const HouseCanvas: React.FC<HouseCanvasProps> = ({
   showVaseHighlights,
   onHudChange,
   onInteractItem,
+  onInteractNeighbor,
   onVaseSpotClick,
   canvasHandleRef,
 }) => {
@@ -85,6 +97,7 @@ export const HouseCanvas: React.FC<HouseCanvasProps> = ({
   const showVaseHighlightsRef = useRef(showVaseHighlights);
   const onHudChangeRef = useRef(onHudChange);
   const onInteractItemRef = useRef(onInteractItem);
+  const onInteractNeighborRef = useRef(onInteractNeighbor);
   const onVaseSpotClickRef = useRef(onVaseSpotClick);
 
   useEffect(() => {
@@ -110,10 +123,12 @@ export const HouseCanvas: React.FC<HouseCanvasProps> = ({
   useEffect(() => {
     onHudChangeRef.current = onHudChange;
     onInteractItemRef.current = onInteractItem;
+    onInteractNeighborRef.current = onInteractNeighbor;
     onVaseSpotClickRef.current = onVaseSpotClick;
-  }, [onHudChange, onInteractItem, onVaseSpotClick]);
+  }, [onHudChange, onInteractItem, onInteractNeighbor, onVaseSpotClick]);
 
   const charRef = useRef<CharacterState>(createInitialCharacter());
+  const neighborRef = useRef<NeighborState>(createInitialNeighbor());
   const cameraRef = useRef<CameraState>({
     x: charRef.current.x,
     y: charRef.current.y - 82,
@@ -148,11 +163,41 @@ export const HouseCanvas: React.FC<HouseCanvasProps> = ({
 
   const lastHudKeyRef = useRef<string>('');
 
+  const getNearestIncludingNeighbor = (
+    char: CharacterState,
+    neighbor: NeighborState
+  ): InteractableItem | null => {
+    const staticItem = findNearestInteractable(char.floor, char.x);
+    if (isNearNeighbor(char.floor, char.x, neighbor)) {
+      const distNeighbor = Math.abs(char.x - neighbor.x);
+      const distStatic = staticItem ? Math.abs(char.x - staticItem.x) : Infinity;
+      // Prioritize Neighbor Xiaoqing when she is closer or player is carrying food to share
+      if (houseStateRef.current.carryingFood || distNeighbor <= distStatic + 16) {
+        return {
+          id: 'neighbor_xiaoqing',
+          roomId: getRoomAtPosition(1, neighbor.x).id,
+          floor: 1,
+          kind: 'neighbor_npc',
+          name: '邻居小晴',
+          x: neighbor.x,
+          y: neighbor.y,
+          width: 44,
+          height: 66,
+          interactRadius: 72,
+          actionLabelOn: '和小晴聊天 / 送她回邻居家',
+          actionLabelOff: '和邻居小晴打招呼（邀她一起逛）',
+        };
+      }
+    }
+    return staticItem;
+  };
+
   const emitHudIfChanged = () => {
     const char = charRef.current;
+    const neighbor = neighborRef.current;
     const room = getRoomAtPosition(char.floor, char.x);
-    const nearest = findNearestInteractable(char.floor, char.x);
-    const key = `${char.floor}|${room.id}|${char.pose}|${char.activeItemId ?? ''}|${nearest?.id ?? ''}`;
+    const nearest = getNearestIncludingNeighbor(char, neighbor);
+    const key = `${char.floor}|${room.id}|${char.pose}|${char.activeItemId ?? ''}|${nearest?.id ?? ''}|${neighbor.followingPlayer ? 1 : 0}`;
     if (key !== lastHudKeyRef.current) {
       lastHudKeyRef.current = key;
       onHudChangeRef.current({
@@ -161,6 +206,7 @@ export const HouseCanvas: React.FC<HouseCanvasProps> = ({
         pose: char.pose,
         activeItemId: char.activeItemId,
         nearestInteractable: nearest,
+        neighborFollowing: neighbor.followingPlayer,
       });
     }
   };
@@ -218,13 +264,18 @@ export const HouseCanvas: React.FC<HouseCanvasProps> = ({
       char.activeItemId = item.id;
       char.squashX = 1.16;
       char.squashY = 0.84;
-      if (item.kind === 'dining_table') {
+      if (item.kind === 'dining_table' || item.kind === 'neighbor_tea') {
         onInteractItemRef.current(item, char);
         spawnSparkles(item.x, item.y - 36, '#F4D58D');
         emitHudIfChanged();
         return true;
       }
-      const sitText = item.kind === 'park_bench' ? '在草坪吹吹风好惬意～' : '沙发真软呀～';
+      const sitText =
+        item.kind === 'park_bench'
+          ? '在草坪吹吹风好惬意～'
+          : item.id === 'neighbor_sofa'
+          ? '邻居家窗边的沙发好舒服呀～'
+          : '沙发真软呀～';
       const sleepText = item.id === 'tent_cot' ? '钻进帐篷睡袋好暖和…' : '眯一小会儿…';
       const emoteByPose: Record<'sit' | 'sleep' | 'swing' | 'bounce' | 'eat' | 'brush_wash', string> = {
         sit: sitText,
@@ -242,6 +293,20 @@ export const HouseCanvas: React.FC<HouseCanvasProps> = ({
       return true;
     }
     return false;
+  };
+
+  const triggerNeighborChat = (char: CharacterState) => {
+    const neighbor = neighborRef.current;
+    const outcome = interactWithNeighbor(neighbor, char.x, houseStateRef.current.carryingFood);
+    char.facing = neighbor.x >= char.x ? 1 : -1;
+    char.emoteText = outcome.playerEmote;
+    char.emoteTimer = 2.6;
+    char.squashX = 1.12;
+    char.squashY = 0.9;
+    soundEngine.playChime();
+    spawnHearts((char.x + neighbor.x) / 2, neighbor.y - 54);
+    onInteractNeighborRef.current(outcome);
+    emitHudIfChanged();
   };
 
   const triggerInteraction = () => {
@@ -272,8 +337,13 @@ export const HouseCanvas: React.FC<HouseCanvasProps> = ({
       return;
     }
 
-    const nearest = findNearestInteractable(char.floor, char.x);
+    const nearest = getNearestIncludingNeighbor(char, neighborRef.current);
     if (!nearest) return;
+
+    if (nearest.kind === 'neighbor_npc') {
+      triggerNeighborChat(char);
+      return;
+    }
 
     if (triggerPoseInteraction(nearest, char)) return;
 
@@ -306,6 +376,20 @@ export const HouseCanvas: React.FC<HouseCanvasProps> = ({
       char.emoteTimer = 2.0;
       soundEngine.playChime();
     },
+    goToNeighbor: () => {
+      const char = charRef.current;
+      const neighbor = neighborRef.current;
+      // Neighbor Xiaoqing pauses and waves eagerly when you head over to visit her!
+      neighbor.targetX = neighbor.x;
+      neighbor.waitTimer = Math.max(neighbor.waitTimer, 9);
+      neighbor.waveTimer = Math.max(neighbor.waveTimer, 4);
+      neighbor.facing = char.x >= neighbor.x ? 1 : -1;
+      const targetX = clampXForFloor(1, neighbor.x > char.x ? neighbor.x - 30 : neighbor.x + 30);
+      char.path = computePathToTarget(char.floor, char.x, 1, targetX);
+      char.emoteText = '去找隔壁好邻居小晴串门啦！';
+      char.emoteTimer = 2.4;
+      soundEngine.playChime();
+    },
     goToFloor: (floor: FloorNumber) => {
       const char = charRef.current;
       const defaultXByFloor: Record<FloorNumber, number> = {
@@ -336,6 +420,10 @@ export const HouseCanvas: React.FC<HouseCanvasProps> = ({
           ? '顺着楼梯爬进大烟囱里！'
           : room.id === 'dining'
           ? '去一楼餐厅准备吃饭啦！'
+          : room.id === 'neighbor_yard'
+          ? '去邻里小院看信箱和橘猫！'
+          : room.id === 'neighbor_house'
+          ? '去邻居家暖心茶室做客啦！'
           : room.isOutdoor
           ? '出门去院子玩啦！'
           : `去${room.shortName}看看！`;
@@ -347,6 +435,7 @@ export const HouseCanvas: React.FC<HouseCanvasProps> = ({
     },
     resetCharacter: () => {
       charRef.current = createInitialCharacter();
+      neighborRef.current = createInitialNeighbor();
       soundEngine.playChime();
       spawnSparkles(charRef.current.x, charRef.current.y - 30);
       emitHudIfChanged();
@@ -539,8 +628,27 @@ export const HouseCanvas: React.FC<HouseCanvasProps> = ({
         }
       }
 
-      // 2. Check if clicking directly on an interactive piece of furniture or outdoor toy
+      // 1b. Check if clicking directly on Neighbor Xiaoqing!
       const char = charRef.current;
+      const neighbor = neighborRef.current;
+      if (
+        Math.abs(world.x - neighbor.x) <= 28 &&
+        world.y >= neighbor.y - 68 &&
+        world.y <= neighbor.y + 20
+      ) {
+        if (isNearNeighbor(char.floor, char.x, neighbor)) {
+          triggerNeighborChat(char);
+          return;
+        }
+        const targetX = clampXForFloor(1, neighbor.x > char.x ? neighbor.x - 42 : neighbor.x + 42);
+        char.path = computePathToTarget(char.floor, char.x, 1, targetX);
+        char.emoteText = '去找邻居小晴聊天！';
+        char.emoteTimer = 2.0;
+        soundEngine.playClick(560);
+        return;
+      }
+
+      // 2. Check if clicking directly on an interactive piece of furniture or outdoor toy
       for (const item of INTERACTABLES) {
         if (
           Math.abs(world.x - item.x) <= item.width / 2 + 12 &&
@@ -629,6 +737,17 @@ export const HouseCanvas: React.FC<HouseCanvasProps> = ({
             -22 - Math.random() * 8,
             2.4,
             house.chimneyRingTimer > 0 ? 10 : 7,
+            house.isNight ? '#CBD5E1' : '#FFFFFF'
+          );
+          // Cozy gentle smoke curl from Neighbor's cottage mini chimney!
+          particles.spawn(
+            'smoke',
+            2852,
+            378,
+            6 + Math.random() * 4,
+            -18 - Math.random() * 6,
+            2.1,
+            5.5,
             house.isNight ? '#CBD5E1' : '#FFFFFF'
           );
           if (house.stoveLit['stove_1f']) {
@@ -763,7 +882,14 @@ export const HouseCanvas: React.FC<HouseCanvasProps> = ({
           } else {
             zzzTimer = 0;
           }
+        }
 
+        // Step Neighbor Xiaoqing's living daily routine or hang-out following!
+        const neighbor = neighborRef.current;
+        const playerRoom = getRoomAtPosition(char.floor, char.x);
+        stepNeighborNpc(neighbor, char.floor, char.x, playerRoom.id, dt);
+
+        if (stateMode === 'playing') {
           emitHudIfChanged();
         }
 
@@ -804,7 +930,7 @@ export const HouseCanvas: React.FC<HouseCanvasProps> = ({
       ctx.translate(-cam.x, -cam.y);
 
       const nearest =
-        stateMode === 'playing' ? findNearestInteractable(char.floor, char.x) : null;
+        stateMode === 'playing' ? getNearestIncludingNeighbor(char, neighborRef.current) : null;
 
       const halfWorldW = viewW / (2 * cam.zoom) + 32;
       const halfWorldH = viewH / (2 * cam.zoom) + 32;
@@ -812,6 +938,7 @@ export const HouseCanvas: React.FC<HouseCanvasProps> = ({
       renderHouseScene(ctx, {
         time: elapsed,
         character: char,
+        neighbor: neighborRef.current,
         house,
         nearestInteractable: nearest,
         hoveredWorld: hoveredWorldRef.current,

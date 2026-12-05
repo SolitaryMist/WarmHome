@@ -18,6 +18,7 @@ import {
   createInitialInteractiveState,
 } from './game/houseLayout';
 import { CharacterState, MoveInput } from './game/navigation';
+import { NeighborInteractOutcome } from './game/neighbor';
 import { soundEngine } from './game/sound';
 
 type GameState = 'title' | 'playing' | 'paused';
@@ -41,6 +42,7 @@ export default function App() {
     pose: 'idle',
     activeItemId: null,
     nearestInteractable: null,
+    neighborFollowing: false,
   });
   const [exploredRooms, setExploredRooms] = useState<Set<RoomId>>(() => new Set(['entrance']));
   const [muted, setMuted] = useState(false);
@@ -139,7 +141,51 @@ export default function App() {
       return;
     }
 
+    if (item.kind === 'cat') {
+      char.emoteText = '橘宝呼噜呼噜的，毛茸茸好可爱！';
+      char.emoteTimer = 2.4;
+      soundEngine.playChime();
+      canvasHandleRef.current?.heartsAt(2384, 686);
+      setHouseState((prev) => ({ ...prev, catHappyTimer: 3.2 }));
+      window.setTimeout(() => {
+        setHouseState((prev) => ({ ...prev, catHappyTimer: 0 }));
+      }, 3200);
+      return;
+    }
+
     setHouseState((prev) => {
+      if (item.kind === 'mailbox') {
+        const postcards = [
+          '小晴的明信片：「隔壁好邻居，我烤了草莓蛋糕，快来我家喝茶！」',
+          '小晴的便签：「你门口摆的花瓶超好看，路过心情都变好啦！」',
+          '小晴的纸条：「橘宝在信箱旁晒太阳，可以来摸摸它哦～」',
+        ];
+        const nextIdx = prev.mailboxOpen ? (prev.mailboxLetterIdx + 1) % postcards.length : 0;
+        char.emoteText = postcards[nextIdx];
+        char.emoteTimer = 3.4;
+        soundEngine.playChime();
+        return { ...prev, mailboxOpen: true, mailboxLetterIdx: nextIdx };
+      }
+
+      if (item.kind === 'neighbor_tea') {
+        char.emoteText = '邻居小晴的草莓蛋糕和花果茶太美味啦！';
+        char.emoteTimer = 2.6;
+        soundEngine.playChime();
+        canvasHandleRef.current?.heartsAt(2636, 668);
+        return {
+          ...prev,
+          neighborCakeCount: Math.max(1, prev.neighborCakeCount),
+          mealsEaten: prev.mealsEaten + 1,
+        };
+      }
+
+      if (item.kind === 'gramophone') {
+        const nextOn = !prev.gramophoneOn;
+        char.emoteText = nextOn ? '邻居家黑胶唱片机响起轻快旋律～' : '暂停唱片机歇一会儿';
+        char.emoteTimer = 2.2;
+        soundEngine.playClick(nextOn ? 660 : 410);
+        return { ...prev, gramophoneOn: nextOn };
+      }
       if (item.kind === 'food_tray') {
         const currentIdx = prev.carryingFood
           ? FOOD_DISHES.findIndex((d) => d.id === prev.carryingFood)
@@ -284,6 +330,17 @@ export default function App() {
     });
   }, []);
 
+  const handleInteractNeighbor = useCallback((outcome: NeighborInteractOutcome) => {
+    setHouseState((prev) => ({
+      ...prev,
+      carryingFood: outcome.fedDish ? null : prev.carryingFood,
+      neighborCakeCount: outcome.fedDish
+        ? Math.min(3, prev.neighborCakeCount + 1)
+        : prev.neighborCakeCount,
+      neighborFriendship: outcome.friendship,
+    }));
+  }, []);
+
   const handlePlaceVase = useCallback((spotIdx: number, styleId: VaseStyleId | null) => {
     setHouseState((prev) => {
       const nextVases = [...prev.vases];
@@ -351,6 +408,10 @@ export default function App() {
     canvasHandleRef.current?.goToYard();
   }, []);
 
+  const handleGoNeighbor = useCallback(() => {
+    canvasHandleRef.current?.goToNeighbor();
+  }, []);
+
   const handleSelectFloor = useCallback((floor: FloorNumber) => {
     canvasHandleRef.current?.goToFloor(floor);
   }, []);
@@ -372,6 +433,7 @@ export default function App() {
         showVaseHighlights={vaseTrayOpen}
         onHudChange={handleHudChange}
         onInteractItem={handleInteractItem}
+        onInteractNeighbor={handleInteractNeighbor}
         onVaseSpotClick={handleVaseSpotClick}
         canvasHandleRef={canvasHandleRef}
       />
@@ -390,6 +452,7 @@ export default function App() {
           onGoPark={handleGoPark}
           onGoTent={handleGoTent}
           onGoYard={handleGoYard}
+          onGoNeighbor={handleGoNeighbor}
           onSelectFloor={handleSelectFloor}
           onSelectRoom={handleSelectRoom}
           onToggleCameraMode={handleToggleCameraMode}

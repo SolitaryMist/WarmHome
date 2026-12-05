@@ -5,6 +5,7 @@ import {
   HOUSE_BODY,
   INTERACTABLES,
   InteractableItem,
+  NEIGHBOR_HOUSE,
   ROOF_TRIANGLE,
   ROOMS,
   RoomSpec,
@@ -66,8 +67,8 @@ export function createInitialCharacter(): CharacterState {
     walkCycle: 0,
     activeItemId: null,
     path: [],
-    emoteText: '大帐篷能走进去刷牙洗脸，还能去餐厅干饭、爬烟囱！',
-    emoteTimer: 3.4,
+    emoteText: '隔壁搬来了热心邻居小晴，向右走或点「邻居」去串门吧！',
+    emoteTimer: 3.8,
     squashX: 1,
     squashY: 1,
   };
@@ -115,6 +116,13 @@ export function resolveHouseClickTarget(
   // 1. Outdoor Front Yard ground & playground area (left of the house)
   if (worldX >= 16 && worldX <= HOUSE_BODY.leftX + 16) {
     if (worldY >= FLOORS[1].ceilingY - 36 && worldY <= FLOORS[1].floorY + 42) {
+      return { floor: 1, x: clampXForFloor(1, worldX) };
+    }
+  }
+
+  // 1b. Neighbor's Garden Lane & Neighbor's Cozy Cutaway Cottage (right of the house)
+  if (worldX >= HOUSE_BODY.rightX - 10 && worldX <= NEIGHBOR_HOUSE.rightX + 32) {
+    if (worldY >= NEIGHBOR_HOUSE.roofApexY && worldY <= FLOORS[1].floorY + 42) {
       return { floor: 1, x: clampXForFloor(1, worldX) };
     }
   }

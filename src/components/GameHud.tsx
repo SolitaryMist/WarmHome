@@ -41,6 +41,7 @@ interface GameHudProps {
   onGoPark: () => void;
   onGoTent: () => void;
   onGoYard: () => void;
+  onGoNeighbor: () => void;
   onSelectFloor: (floor: FloorNumber) => void;
   onSelectRoom: (roomId: RoomId) => void;
   onToggleCameraMode: () => void;
@@ -78,6 +79,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   onGoPark,
   onGoTent,
   onGoYard,
+  onGoNeighbor,
   onSelectFloor,
   onSelectRoom,
   onToggleCameraMode,
@@ -153,6 +155,21 @@ export const GameHud: React.FC<GameHudProps> = ({
     if (item.kind === 'front_door') {
       return houseState.frontDoorOpen ? item.actionLabelOn : item.actionLabelOff;
     }
+    if (item.kind === 'neighbor_npc') {
+      if (carriedDish) {
+        return `请邻居小晴吃${carriedDish.name}`;
+      }
+      return hud.neighborFollowing ? item.actionLabelOn : item.actionLabelOff;
+    }
+    if (item.kind === 'mailbox') {
+      return houseState.mailboxOpen ? item.actionLabelOn : item.actionLabelOff;
+    }
+    if (item.kind === 'cat') {
+      return houseState.catHappyTimer > 0 ? item.actionLabelOn : item.actionLabelOff;
+    }
+    if (item.kind === 'gramophone') {
+      return houseState.gramophoneOn ? item.actionLabelOn : item.actionLabelOff;
+    }
     if (item.kind === 'bubble_machine') {
       return houseState.bubbleMachineOn ? item.actionLabelOn : item.actionLabelOff;
     }
@@ -183,11 +200,12 @@ export const GameHud: React.FC<GameHudProps> = ({
               <div className={`text-[11px] tabular-nums ${subTextClass}`}>
                 {carriedDish ? (
                   <span className="font-semibold text-[#c2593f]">
-                    正端着：{carriedDish.name} · 快去一楼餐厅吃！
+                    正端着：{carriedDish.name} · 可去一楼餐厅吃或请邻居小晴吃！
                   </span>
                 ) : (
                   <>
                     已逛区域 {exploredCount}/{ROOMS.length} · 门口花瓶 {placedVaseCount}/{VASE_SPOTS.length}
+                    {hud.neighborFollowing ? ' · 邻居小晴同行中' : ''}
                   </>
                 )}
               </div>
@@ -240,7 +258,10 @@ export const GameHud: React.FC<GameHudProps> = ({
                 院子
               </button>
               {([1, 2, 3, 4] as FloorNumber[]).map((f) => {
-                const active = hud.floor === f && !hud.room.isOutdoor;
+                const active =
+                  hud.floor === f &&
+                  !hud.room.isOutdoor &&
+                  hud.room.id !== 'neighbor_house';
                 const label = f === 4 ? '烟囱' : `${f}F`;
                 const ariaLabel = f === 4 ? '爬进屋顶烟囱' : `前往${f}楼`;
                 return (
@@ -262,6 +283,21 @@ export const GameHud: React.FC<GameHudProps> = ({
                   </button>
                 );
               })}
+              <button
+                type="button"
+                tabIndex={-1}
+                onClick={handleUtilityClick(onGoNeighbor)}
+                aria-label="去邻居家找邻居小晴"
+                className={`rounded-md px-2 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  hud.room.id === 'neighbor_yard' || hud.room.id === 'neighbor_house'
+                    ? 'bg-[#3d787d] text-[#fffdf9]'
+                    : isNight
+                    ? 'text-[#cde5e3] hover:bg-[#ffffff]/10'
+                    : 'text-[#2e6368] hover:bg-[#3d787d]/15'
+                }`}
+              >
+                邻居
+              </button>
             </div>
 
             <button
@@ -308,7 +344,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                         ? '三楼 · 三角屋顶阁楼'
                         : floorNum === 2
                         ? '二楼 · 方正房间'
-                        : '一楼（含餐厅）& 室外宽阔草坪'}
+                        : '一楼（含餐厅）· 室外草坪与邻居家'}
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       {ROOMS.filter((r) => r.floor === floorNum).map((room) => {

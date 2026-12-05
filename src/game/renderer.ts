@@ -17,6 +17,8 @@ import {
   getRoofInteriorBoundsAtY,
 } from './houseLayout';
 import { CharacterState } from './navigation';
+import { NeighborState } from './neighbor';
+import { drawNeighborCharacter, drawNeighborWorldAndCottage } from './neighborRenderer';
 
 type ParticleKind = 'smoke' | 'steam' | 'bubble' | 'sparkle' | 'dust' | 'zzz' | 'heart';
 
@@ -169,6 +171,7 @@ export class ParticleSystem {
 export interface RenderContextState {
   time: number;
   character: CharacterState;
+  neighbor: NeighborState;
   house: HouseInteractiveState;
   nearestInteractable: InteractableItem | null;
   hoveredWorld: { x: number; y: number } | null;
@@ -238,6 +241,9 @@ export function renderHouseScene(
   // 7. Front Entrance Porch Awning, Doorway & Interactive Flower Vases
   drawFrontEntrancePorchAndVases(ctx, state);
 
+  // 7b. Side Garden Door, Shared Neighbor Garden Lane & Neighbor's Cozy Cutaway Cottage!
+  drawNeighborWorldAndCottage(ctx, house, time, isNight);
+
   // 8. Cozy Night Lamp Lighting Overlay inside the House
   if (isNight) {
     drawNightLampLighting(ctx, house, time);
@@ -262,7 +268,10 @@ export function renderHouseScene(
     drawInteractableHighlight(ctx, nearestInteractable, time, isNight);
   }
 
-  // 11. Animated Resident Character (walk, climb, sit, sleep, eat, brush_wash, swing, bounce, carrying food!)
+  // 11a. Living Animated Neighbor Character (邻居小晴!)
+  drawNeighborCharacter(ctx, state.neighbor, time, isNight, Boolean(state.hideEmote));
+
+  // 11b. Animated Resident Character (walk, climb, sit, sleep, eat, brush_wash, swing, bounce, carrying food!)
   drawCharacter(
     ctx,
     character,
@@ -508,29 +517,6 @@ function drawOutdoorYard(ctx: CanvasRenderingContext2D, state: RenderContextStat
     drawButterfly(ctx, 412 + Math.sin(time * 0.9) * 34, groundY - 88 + Math.cos(time * 2.1) * 14, time, '#F4C65E');
     drawButterfly(ctx, 742 + Math.cos(time * 0.8) * 38, groundY - 102 + Math.sin(time * 2.4) * 12, time + 1.5, '#E98FA2');
   }
-
-  // === C. RIGHT ORCHARD MEADOW (x = 2170..2540) ===
-  ctx.fillStyle = fenceColor;
-  ctx.strokeStyle = fenceStroke;
-  ctx.lineWidth = 1.2;
-  ctx.fillRect(2184, groundY - 34, 344, 5);
-  ctx.fillRect(2184, groundY - 16, 344, 5);
-  ctx.beginPath();
-  for (let fx = 2188; fx <= 2524; fx += 20) {
-    ctx.moveTo(fx, groundY);
-    ctx.lineTo(fx, groundY - 40);
-    ctx.lineTo(fx + 5, groundY - 46);
-    ctx.lineTo(fx + 10, groundY - 40);
-    ctx.lineTo(fx + 10, groundY);
-    ctx.closePath();
-  }
-  ctx.fill();
-  ctx.stroke();
-  drawDecorativeTree(ctx, 2282, groundY, 1.0, isNight, true);
-  drawDecorativeTree(ctx, 2456, groundY, 0.88, isNight, false);
-  drawFlowerBush(ctx, 2222, groundY, isNight, '#E88B99');
-  drawFlowerBush(ctx, 2374, groundY, isNight, '#F2C14E');
-  drawFlowerBush(ctx, 2502, groundY, isNight, '#9DC3E6');
 
   ctx.restore();
 }
@@ -1616,7 +1602,7 @@ function buildHouseInteriorClipPath(ctx: CanvasRenderingContext2D): void {
 
 function drawRoomWallpapers(ctx: CanvasRenderingContext2D, isNight: boolean): void {
   for (const room of ROOMS) {
-    if (room.isOutdoor || room.floor === 4) continue;
+    if (room.isOutdoor || room.floor === 4 || room.id === 'neighbor_house') continue;
     const floorSpec = FLOORS[room.floor];
     const topY = room.floor === 3 ? ROOF_TRIANGLE.apexY + 18 : floorSpec.ceilingY;
     const h = floorSpec.floorY - topY;
@@ -3571,7 +3557,9 @@ function drawForegroundGarden(
     { x: 1184, y: 754, color: '#6E9467' },
     { x: 1620, y: 756, color: '#789E70' },
     { x: 2046, y: 750, color: '#6F9668' },
-    { x: 2424, y: 748, color: '#789E70' },
+    { x: 2344, y: 752, color: '#789E70' },
+    { x: 2668, y: 754, color: '#6E9467' },
+    { x: 2996, y: 748, color: '#789E70' },
   ];
   ctx.save();
   for (let i = 0; i < tufts.length; i++) {
