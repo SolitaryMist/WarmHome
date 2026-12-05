@@ -1,0 +1,6 @@
+{
+  "name": "三角小屋",
+  "description": "一座可以自由探索与互动的三层三角形小房子，包含阁楼仓库与卧室、二楼卫浴卧室厨房、一楼大门口花瓶、客厅沙发电视柜子以及厨房内卧室和厕所。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
