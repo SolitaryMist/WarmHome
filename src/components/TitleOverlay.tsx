@@ -44,13 +44,13 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({ onStart }) => {
                 暖暖小屋
               </h1>
               <p className="mt-0.5 text-xs font-medium text-[#7b5d46]">
-                三层方屋三角顶 · 广阔草坪与隔壁好邻居
+                三层方屋三角顶 · 广阔草坪与两位好邻居
               </p>
             </div>
           </div>
 
           <p className="mb-4 text-sm leading-relaxed text-[#5c4534]">
-            小人走到哪，摄像头就会平滑跟到哪！左边是游乐场、大帐篷和鸭子池塘，右边搬来了热心邻居小晴和她的青顶茶室小屋，可以随时去串门、撸橘猫、邀她一起玩！
+            小人走到哪，镜头就平滑跟到哪！左边是游乐场、大帐篷和鸭子池塘，右边住着青顶茶室的邻居小晴，以及住在跟你一模一样同款三层小屋里的邻居小宇，随时去串门、上楼爬烟囱、邀他们一起玩！
           </p>
 
           <button

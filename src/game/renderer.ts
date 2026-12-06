@@ -9,6 +9,7 @@ import {
   ROOF_TRIANGLE,
   ROOMS,
   STAIRS,
+  TWIN_HOUSE_OFFSET_X,
   VASE_SPOTS,
   VASE_STYLES,
   VaseStyleId,
@@ -171,7 +172,7 @@ export class ParticleSystem {
 export interface RenderContextState {
   time: number;
   character: CharacterState;
-  neighbor: NeighborState;
+  neighbors: NeighborState[];
   house: HouseInteractiveState;
   nearestInteractable: InteractableItem | null;
   hoveredWorld: { x: number; y: number } | null;
@@ -201,55 +202,97 @@ function roundRect(
   ctx.closePath();
 }
 
-export function renderHouseScene(
+function drawCompleteThreeStoryHouse(
   ctx: CanvasRenderingContext2D,
-  state: RenderContextState
+  state: RenderContextState,
+  isTwin: boolean
 ): void {
-  const { time, character, house, nearestInteractable, particles } = state;
+  const { house, time } = state;
   const isNight = house.isNight;
 
-  // 1. Seamless Full-Bleed Sky, Hills & Meadow Backdrop
-  drawBackdrop(ctx, time, isNight, state.visibleWorldRect);
-
-  // 2. Outdoor Yard Background Elements (Fence, Tree Canopy, Pinwheel, Doghouse, Trampoline, Bubble Machine)
-  drawOutdoorYard(ctx, state);
-
-  // 3. House Foundation Shadow & Rectangular 2-Story Exterior Shell + Triangular Roof Shell
+  // House Foundation Shadow & Rectangular 2-Story Exterior Shell + Triangular Roof Shell
   drawHouseShadowAndFoundation(ctx, isNight);
   drawHouseOuterShell(ctx, isNight);
 
-  // 4. Clipped Interior Rooms (Rectangular 1F+2F + Triangular 3F Attic!)
+  // Clipped Interior Rooms (Rectangular 1F+2F + Triangular 3F Attic!)
   ctx.save();
   buildHouseInteriorClipPath(ctx);
   ctx.clip();
 
   drawRoomWallpapers(ctx, isNight);
   drawInteriorDividersAndArchways(ctx, isNight);
-  drawAllRoomFurniture(ctx, state);
+  drawAllRoomFurniture(ctx, state, isTwin);
   drawStairsAndLadders(ctx);
   drawFloorSlabs(ctx);
   drawRoomLabels(ctx, isNight);
 
   ctx.restore();
 
-  // 5. Crisp Exterior Walls, Corner Trim & Triangular Roof Shingles Frame
+  // Crisp Exterior Walls, Corner Trim & Triangular Roof Shingles Frame
   drawHouseExteriorFrameAndRoof(ctx, isNight);
 
-  // 6. Climbable Cutaway Brick Chimney Shaft + 3F->4F Chimney Ladder (unclipped across roof slope!)
+  // Climbable Cutaway Brick Chimney Shaft + 3F->4F Chimney Ladder
   drawChimneyCutawayBackAndLadder(ctx, isNight);
 
-  // 7. Front Entrance Porch Awning, Doorway & Interactive Flower Vases
-  drawFrontEntrancePorchAndVases(ctx, state);
+  // Front Entrance Porch Awning, Doorway & Interactive Flower Vases
+  drawFrontEntrancePorchAndVases(ctx, state, isTwin);
 
-  // 7b. Side Garden Door, Shared Neighbor Garden Lane & Neighbor's Cozy Cutaway Cottage!
-  drawNeighborWorldAndCottage(ctx, house, time, isNight);
+  // Crisp sky plaque above Neighbor Xiaoyu's identical 3-story house peak!
+  if (isTwin) {
+    drawOutdoorPlaque(
+      ctx,
+      ROOF_TRIANGLE.apexX,
+      ROOF_TRIANGLE.apexY - 34,
+      '邻居小宇家 · 同款三层小屋',
+      152,
+      isNight
+    );
+  }
 
-  // 8. Cozy Night Lamp Lighting Overlay inside the House
+  // Cozy Night Lamp Lighting Overlay inside the House
   if (isNight) {
     drawNightLampLighting(ctx, house, time);
   }
+}
 
-  // 9. Click Target Ring
+export function renderHouseScene(
+  ctx: CanvasRenderingContext2D,
+  state: RenderContextState
+): void {
+  const { time, character, house, nearestInteractable, particles, visibleWorldRect } = state;
+  const isNight = house.isNight;
+  const isVisibleX = (left: number, right: number): boolean => {
+    if (!visibleWorldRect) return true;
+    return right >= visibleWorldRect.left && left <= visibleWorldRect.right;
+  };
+
+  // 1. Seamless Full-Bleed Sky, Hills & Meadow Backdrop
+  drawBackdrop(ctx, time, isNight, visibleWorldRect);
+
+  // 2. Outdoor Yard Background Elements (Fence, Tree Canopy, Pinwheel, Doghouse, Trampoline, Bubble Machine)
+  if (isVisibleX(-80, 1140)) {
+    drawOutdoorYard(ctx, state);
+  }
+
+  // 3. Our Main 3-Story Triangular-Roof Cutaway House (x = 1068..2168)
+  if (isVisibleX(980, 2220)) {
+    drawCompleteThreeStoryHouse(ctx, state, false);
+  }
+
+  // 4. Side Garden Door, Shared Neighbor Garden Lane & Neighbor Xiaoqing's Cozy Cutaway Cottage!
+  if (isVisibleX(2140, 4340)) {
+    drawNeighborWorldAndCottage(ctx, house, time, isNight);
+  }
+
+  // 5. Neighbor Xiaoyu's 100% Identical 3-Story Triangular-Roof Cutaway House (x = 3108..4208)!
+  if (isVisibleX(3020, 4260)) {
+    ctx.save();
+    ctx.translate(TWIN_HOUSE_OFFSET_X, 0);
+    drawCompleteThreeStoryHouse(ctx, state, true);
+    ctx.restore();
+  }
+
+  // 6. Click Target Ring
   if (character.path.length > 0) {
     const dest = character.path[character.path.length - 1];
     const pulse = 0.65 + 0.35 * Math.sin(time * 7);
@@ -263,15 +306,23 @@ export function renderHouseScene(
     ctx.restore();
   }
 
-  // 10. Proximity Highlight Ring for Nearest Interactable
+  // 7. Proximity Highlight Ring for Nearest Interactable
   if (nearestInteractable && !state.isDraggingChar) {
     drawInteractableHighlight(ctx, nearestInteractable, time, isNight);
   }
 
-  // 11a. Living Animated Neighbor Character (邻居小晴!)
-  drawNeighborCharacter(ctx, state.neighbor, time, isNight, Boolean(state.hideEmote));
+  // 8a. Living Animated Neighbor Characters (邻居小晴 & 邻居小宇!)
+  const playerHasBubble =
+    !state.hideEmote && Boolean(character.emoteText) && character.emoteTimer > 0 && !state.isDraggingChar;
+  for (const neighbor of state.neighbors) {
+    if (isVisibleX(neighbor.x - 160, neighbor.x + 160)) {
+      const liftEmote =
+        playerHasBubble && character.floor === 1 && Math.abs(neighbor.x - character.x) < 190;
+      drawNeighborCharacter(ctx, neighbor, time, isNight, Boolean(state.hideEmote), liftEmote);
+    }
+  }
 
-  // 11b. Animated Resident Character (walk, climb, sit, sleep, eat, brush_wash, swing, bounce, carrying food!)
+  // 8b. Animated Resident Character (walk, climb, sit, sleep, eat, brush_wash, swing, bounce, carrying food!)
   drawCharacter(
     ctx,
     character,
@@ -282,17 +333,29 @@ export function renderHouseScene(
     Boolean(state.hideEmote)
   );
 
-  // 12. Cutaway Glamping Tent Front Rolled Flaps & Chimney Front Parapet Frame
-  drawWalkInTentFrontFlaps(ctx, FLOORS[1].floorY, isNight);
-  drawChimneyCutawayFront(ctx, isNight, house.chimneyRingTimer, time);
+  // 9. Cutaway Glamping Tent Front Rolled Flaps & Both Houses' Chimney Front Parapet Frames
+  if (isVisibleX(280, 580)) {
+    drawWalkInTentFrontFlaps(ctx, FLOORS[1].floorY, isNight);
+  }
+  if (isVisibleX(1780, 1940)) {
+    drawChimneyCutawayFront(ctx, isNight, house.chimneyRingTimer, time);
+  }
+  if (isVisibleX(1780 + TWIN_HOUSE_OFFSET_X, 1940 + TWIN_HOUSE_OFFSET_X)) {
+    ctx.save();
+    ctx.translate(TWIN_HOUSE_OFFSET_X, 0);
+    drawChimneyCutawayFront(ctx, isNight, house.chimneyRingTimer, time);
+    ctx.restore();
+  }
 
-  // 13. Yard Puppy Foreground
-  drawYardPuppy(ctx, time, house.puppyHappyTimer);
+  // 10. Yard Puppy Foreground
+  if (isVisibleX(900, 1020)) {
+    drawYardPuppy(ctx, time, house.puppyHappyTimer);
+  }
 
-  // 14. Pooled Particles (smoke, steam, soap bubbles, sparkles, hearts, Zzz)
+  // 11. Pooled Particles (smoke, steam, soap bubbles, sparkles, hearts, Zzz)
   particles.render(ctx);
 
-  // 15. Foreground Garden Grass Tufts
+  // 12. Foreground Garden Grass Tufts
   drawForegroundGarden(ctx, time, isNight);
 }
 
@@ -324,8 +387,9 @@ function drawBackdrop(
     const stars = [
       [-120, 110], [80, 92], [220, 146], [360, 74], [520, 128], [680, 82],
       [840, 140], [1020, 88], [1220, 62], [1420, 95], [1660, 58], [1860, 84],
-      [2040, 126], [2210, 78], [2380, 142], [2560, 105], [160, 224], [540, 210],
-      [940, 214], [2180, 206], [2420, 232],
+      [2040, 126], [2210, 78], [2380, 142], [2560, 105], [2780, 72], [2980, 118],
+      [3220, 68], [3460, 102], [3720, 64], [3960, 94], [4180, 122], [4380, 86],
+      [160, 224], [540, 210], [940, 214], [2180, 206], [2420, 232], [3020, 214], [4260, 220],
     ];
     for (let i = 0; i < stars.length; i++) {
       const [sx, sy] = stars[i];
@@ -366,7 +430,10 @@ function drawBackdrop(
       [((640 + time * 4.4) % cloudSpan) - 180, 96, 0.78],
       [((1160 + time * 5.2) % cloudSpan) - 180, 148, 0.85],
       [((1740 + time * 4.0) % cloudSpan) - 180, 92, 0.76],
-      [((2220 + time * 5.6) % cloudSpan) - 180, 152, 0.9],
+      [((2280 + time * 5.6) % cloudSpan) - 180, 152, 0.9],
+      [((2860 + time * 4.8) % cloudSpan) - 180, 108, 0.82],
+      [((3480 + time * 5.4) % cloudSpan) - 180, 138, 0.88],
+      [((4080 + time * 4.2) % cloudSpan) - 180, 96, 0.78],
     ];
     for (const [cx, cy, cs] of clouds) {
       if (cx >= minX - 110 && cx <= maxX + 110) {
@@ -375,14 +442,16 @@ function drawBackdrop(
     }
   }
 
-  // Distant rolling hills spanning the entire 2480px countryside
+  // Distant rolling hills spanning the entire countryside (x up to 4340+)
   ctx.fillStyle = isNight ? '#21313D' : '#C1D6C2';
   ctx.beginPath();
   ctx.moveTo(minX, 650);
   ctx.quadraticCurveTo(180, 566, 520, 628);
   ctx.quadraticCurveTo(860, 578, 1240, 622);
   ctx.quadraticCurveTo(1640, 574, 2060, 618);
-  ctx.quadraticCurveTo(2340, 568, maxX, 636);
+  ctx.quadraticCurveTo(2540, 566, 3040, 624);
+  ctx.quadraticCurveTo(3520, 572, 3980, 620);
+  ctx.quadraticCurveTo(4260, 576, maxX, 636);
   ctx.lineTo(maxX, maxY);
   ctx.lineTo(minX, maxY);
   ctx.closePath();
@@ -394,7 +463,8 @@ function drawBackdrop(
   ctx.moveTo(minX, 682);
   ctx.quadraticCurveTo(320, 638, 760, 672);
   ctx.quadraticCurveTo(1480, 646, 2120, 668);
-  ctx.quadraticCurveTo(2400, 642, maxX, 676);
+  ctx.quadraticCurveTo(2860, 640, 3580, 670);
+  ctx.quadraticCurveTo(4080, 642, maxX, 676);
   ctx.lineTo(maxX, maxY);
   ctx.lineTo(minX, maxY);
   ctx.closePath();
@@ -1602,7 +1672,14 @@ function buildHouseInteriorClipPath(ctx: CanvasRenderingContext2D): void {
 
 function drawRoomWallpapers(ctx: CanvasRenderingContext2D, isNight: boolean): void {
   for (const room of ROOMS) {
-    if (room.isOutdoor || room.floor === 4 || room.id === 'neighbor_house') continue;
+    if (
+      room.isOutdoor ||
+      room.floor === 4 ||
+      room.id === 'neighbor_house' ||
+      room.id.startsWith('twin_')
+    ) {
+      continue;
+    }
     const floorSpec = FLOORS[room.floor];
     const topY = room.floor === 3 ? ROOF_TRIANGLE.apexY + 18 : floorSpec.ceilingY;
     const h = floorSpec.floorY - topY;
@@ -1824,12 +1901,14 @@ function drawRoomLabels(ctx: CanvasRenderingContext2D, isNight: boolean): void {
 
 function drawAllRoomFurniture(
   ctx: CanvasRenderingContext2D,
-  state: RenderContextState
+  state: RenderContextState,
+  isTwin = false
 ): void {
   const { house, time } = state;
   const f1 = FLOORS[1].floorY;
   const f2 = FLOORS[2].floorY;
   const f3 = FLOORS[3].floorY;
+  const p = isTwin ? 'twin_' : '';
 
   // === FLOOR 1: LIVING ROOM (柜子 + 沙发 + 电视机) ===
   ctx.fillStyle = '#D7B996';
@@ -1839,17 +1918,24 @@ function drawAllRoomFurniture(
   ctx.fillRect(1250, f1 - 6, 152, 3);
 
   drawWallCabinet(ctx, 1258, f1 - 128, 72, 26);
-  drawTallCabinet(ctx, 1191, f1, 50, 104, !!house.openCabinets['cabinet_1f_tall']);
+  drawTallCabinet(ctx, 1191, f1, 50, 104, !!house.openCabinets[`${p}cabinet_1f_tall`]);
   drawSofa(ctx, 1250, f1, 88, 50);
   drawTvAndStand(ctx, 1345, f1, 66, house.tvOn, house.tvChannel, time);
 
-  // === FLOOR 1: DEDICATED DINING ROOM ("把那个吃饭的地方迁到那个房间") ===
+  // === FLOOR 1: DEDICATED DINING ROOM ===
   drawDiningRoomInterior(ctx, 1546, f1, house.diningDishes, time, house.isNight);
 
   // === FLOOR 1: KITCHEN (灶台 + 热饭端菜餐台) ===
   drawWindow(ctx, 1766, f1 - 126, 42, 36, house.isNight);
   drawWallCabinet(ctx, 1652, f1 - 126, 44, 24);
-  drawStoveUnit(ctx, 1654, f1, 76, !!house.stoveLit['stove_1f'], time);
+  drawStoveUnit(
+    ctx,
+    1654,
+    f1,
+    76,
+    isTwin ? house.stoveLit['twin_stove_1f'] ?? true : !!house.stoveLit['stove_1f'],
+    time
+  );
   drawFoodServingCounter(ctx, 1776, f1, 'soup_rice', time);
 
   // === FLOOR 1: INNER BEDROOM (inside 1F kitchen wing) ===
@@ -1870,16 +1956,16 @@ function drawAllRoomFurniture(
 
   // === FLOOR 2: BEDROOM ===
   drawWindow(ctx, 1706, f2 - 122, 52, 42, house.isNight);
-  drawTallCabinet(ctx, 1499, f2, 58, 108, !!house.openCabinets['cabinet_2f_wardrobe']);
+  drawTallCabinet(ctx, 1499, f2, 58, 108, !!house.openCabinets[`${p}cabinet_2f_wardrobe`]);
   drawBed(ctx, 1648, f2, 116, '#C56C47', '#F8EFE3');
   drawBedsideLamp(ctx, 1452, f2, house.isNight);
 
   // === FLOOR 2: KITCHEN (灶台 + 二楼热饭餐台 + 冰箱) ===
   drawWindow(ctx, 1946, f2 - 122, 44, 38, house.isNight);
   drawWallCabinet(ctx, 2044, f2 - 130, 48, 22);
-  drawStoveUnit(ctx, 1823, f2, 82, !!house.stoveLit['stove_2f'], time);
+  drawStoveUnit(ctx, 1823, f2, 82, !!house.stoveLit[`${p}stove_2f`], time);
   drawFoodServingCounter(ctx, 1968, f2, 'noodles', time);
-  drawFridgeCabinet(ctx, 2038, f2, 60, 102, !!house.openCabinets['cabinet_2f_fridge']);
+  drawFridgeCabinet(ctx, 2038, f2, 60, 102, !!house.openCabinets[`${p}cabinet_2f_fridge`]);
 
   // === FLOOR 3: TRIANGULAR ROOF ATTIC WAREHOUSE (仓库 + 仓库里的小床) ===
   drawWarehouseRoom(ctx, f3, house.warehouseLampOn, house.isNight);
@@ -2957,7 +3043,8 @@ function drawHouseExteriorFrameAndRoof(ctx: CanvasRenderingContext2D, isNight: b
 
 function drawFrontEntrancePorchAndVases(
   ctx: CanvasRenderingContext2D,
-  state: RenderContextState
+  state: RenderContextState,
+  isTwin = false
 ): void {
   const { house, showVaseHighlights, time } = state;
   const f1 = FLOORS[1].floorY;
@@ -3020,7 +3107,7 @@ function drawFrontEntrancePorchAndVases(
   roundRect(ctx, doorX + 2, f1 - 4, doorW - 4, 5, 2);
   ctx.fill();
 
-  // Draw all 4 interactive doorway flower vase pedestals
+  // Draw all 4 doorway flower vase pedestals (same flower vases as our house!)
   for (let i = 0; i < VASE_SPOTS.length; i++) {
     const spot = VASE_SPOTS[i];
     const vaseId = house.vases[i];
@@ -3035,7 +3122,7 @@ function drawFrontEntrancePorchAndVases(
 
     if (vaseId) {
       drawFlowerVase(ctx, spot.x, topY, vaseId, time + i * 0.9);
-    } else if (showVaseHighlights) {
+    } else if (!isTwin && showVaseHighlights) {
       ctx.save();
       ctx.strokeStyle = isNight ? '#F4CA6E' : '#C2593F';
       ctx.lineWidth = 1.5;
@@ -3046,9 +3133,11 @@ function drawFrontEntrancePorchAndVases(
     }
   }
 
-  // Clean unclipped wooden plaque label for 大门口 above the doorway
+  // Clean unclipped wooden plaque label above the doorway
+  const doorLabel = isTwin ? '小宇家门口' : '大门口';
+  const plaqueW = isTwin ? 68 : 54;
   ctx.fillStyle = isNight ? 'rgba(42, 34, 28, 0.85)' : 'rgba(255, 250, 241, 0.92)';
-  roundRect(ctx, 1073, f1 - 160, 54, 20, 4);
+  roundRect(ctx, 1100 - plaqueW / 2, f1 - 160, plaqueW, 20, 4);
   ctx.fill();
   ctx.strokeStyle = isNight ? 'rgba(218, 178, 128, 0.3)' : 'rgba(122, 82, 56, 0.28)';
   ctx.lineWidth = 1;
@@ -3057,7 +3146,7 @@ function drawFrontEntrancePorchAndVases(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = isNight ? '#E7D5BE' : '#5E422E';
-  ctx.fillText('大门口', 1100, f1 - 149.5);
+  ctx.fillText(doorLabel, 1100, f1 - 149.5);
 
   ctx.restore();
 }
@@ -3559,7 +3648,11 @@ function drawForegroundGarden(
     { x: 2046, y: 750, color: '#6F9668' },
     { x: 2344, y: 752, color: '#789E70' },
     { x: 2668, y: 754, color: '#6E9467' },
-    { x: 2996, y: 748, color: '#789E70' },
+    { x: 3016, y: 748, color: '#789E70' },
+    { x: 3360, y: 754, color: '#6E9467' },
+    { x: 3748, y: 756, color: '#789E70' },
+    { x: 4120, y: 750, color: '#6F9668' },
+    { x: 4296, y: 752, color: '#789E70' },
   ];
   ctx.save();
   for (let i = 0; i < tufts.length; i++) {

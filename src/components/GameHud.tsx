@@ -28,6 +28,7 @@ import {
   VaseStyleId,
 } from '../game/houseLayout';
 import { MoveInput } from '../game/navigation';
+import { NeighborId } from '../game/neighbor';
 import { HudSnapshot } from './HouseCanvas';
 
 interface GameHudProps {
@@ -41,7 +42,7 @@ interface GameHudProps {
   onGoPark: () => void;
   onGoTent: () => void;
   onGoYard: () => void;
-  onGoNeighbor: () => void;
+  onGoNeighbor: (id: NeighborId) => void;
   onSelectFloor: (floor: FloorNumber) => void;
   onSelectRoom: (roomId: RoomId) => void;
   onToggleCameraMode: () => void;
@@ -94,6 +95,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   onVirtualKey,
 }) => {
   const [roomMenuOpen, setRoomMenuOpen] = useState(false);
+  const [roomMenuTab, setRoomMenuTab] = useState<'home' | 'neighbors'>('home');
 
   const placedVaseCount = houseState.vases.filter(Boolean).length;
   const isNight = houseState.isNight;
@@ -157,9 +159,10 @@ export const GameHud: React.FC<GameHudProps> = ({
     }
     if (item.kind === 'neighbor_npc') {
       if (carriedDish) {
-        return `请邻居小晴吃${carriedDish.name}`;
+        return `请${item.name}吃${carriedDish.name}`;
       }
-      return hud.neighborFollowing ? item.actionLabelOn : item.actionLabelOff;
+      const shortName = item.name.replace('邻居', '');
+      return hud.followingNeighbors.includes(shortName) ? item.actionLabelOn : item.actionLabelOff;
     }
     if (item.kind === 'mailbox') {
       return houseState.mailboxOpen ? item.actionLabelOn : item.actionLabelOff;
@@ -200,12 +203,14 @@ export const GameHud: React.FC<GameHudProps> = ({
               <div className={`text-[11px] tabular-nums ${subTextClass}`}>
                 {carriedDish ? (
                   <span className="font-semibold text-[#c2593f]">
-                    正端着：{carriedDish.name} · 可去一楼餐厅吃或请邻居小晴吃！
+                    正端着：{carriedDish.name} · 可去餐厅吃或请邻居小晴/小宇吃！
                   </span>
                 ) : (
                   <>
                     已逛区域 {exploredCount}/{ROOMS.length} · 门口花瓶 {placedVaseCount}/{VASE_SPOTS.length}
-                    {hud.neighborFollowing ? ' · 邻居小晴同行中' : ''}
+                    {hud.followingNeighbors.length > 0
+                      ? ` · 邻居${hud.followingNeighbors.join('、')}同行中`
+                      : ''}
                   </>
                 )}
               </div>
@@ -286,8 +291,8 @@ export const GameHud: React.FC<GameHudProps> = ({
               <button
                 type="button"
                 tabIndex={-1}
-                onClick={handleUtilityClick(onGoNeighbor)}
-                aria-label="去邻居家找邻居小晴"
+                onClick={handleUtilityClick(() => onGoNeighbor('xiaoqing'))}
+                aria-label="去找邻居小晴"
                 className={`rounded-md px-2 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   hud.room.id === 'neighbor_yard' || hud.room.id === 'neighbor_house'
                     ? 'bg-[#3d787d] text-[#fffdf9]'
@@ -296,7 +301,22 @@ export const GameHud: React.FC<GameHudProps> = ({
                     : 'text-[#2e6368] hover:bg-[#3d787d]/15'
                 }`}
               >
-                邻居
+                小晴
+              </button>
+              <button
+                type="button"
+                tabIndex={-1}
+                onClick={handleUtilityClick(() => onGoNeighbor('xiaoyu'))}
+                aria-label="去找邻居小宇（同款三层小屋）"
+                className={`rounded-md px-2 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  hud.room.id.startsWith('twin_')
+                    ? 'bg-[#4677a0] text-[#fffdf9]'
+                    : isNight
+                    ? 'text-[#cde2f5] hover:bg-[#ffffff]/10'
+                    : 'text-[#315d82] hover:bg-[#4677a0]/16'
+                }`}
+              >
+                小宇
               </button>
             </div>
 
@@ -305,7 +325,19 @@ export const GameHud: React.FC<GameHudProps> = ({
               tabIndex={-1}
               aria-expanded={roomMenuOpen}
               aria-label="房间直达列表"
-              onClick={handleUtilityClick(() => setRoomMenuOpen((v) => !v))}
+              onClick={handleUtilityClick(() => {
+                setRoomMenuOpen((v) => {
+                  const next = !v;
+                  if (next) {
+                    const inNeighborArea =
+                      hud.room.id === 'neighbor_yard' ||
+                      hud.room.id === 'neighbor_house' ||
+                      hud.room.id.startsWith('twin_');
+                    setRoomMenuTab(inNeighborArea ? 'neighbors' : 'home');
+                  }
+                  return next;
+                });
+              })}
               className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 roomMenuOpen
                   ? 'bg-[#c2593f] text-white'
@@ -322,8 +354,37 @@ export const GameHud: React.FC<GameHudProps> = ({
           {/* Compact Room Directory Dropdown */}
           {roomMenuOpen && (
             <div className={`w-72 rounded-xl p-3 sm:w-80 ${panelClass}`}>
-              <div className="mb-2 flex items-center justify-between">
-                <span className="text-xs font-semibold">点击直达室外或屋内房间</span>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1 rounded-lg bg-[#8a6445]/12 p-0.5">
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    onClick={handleUtilityClick(() => setRoomMenuTab('home'))}
+                    className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                      roomMenuTab === 'home'
+                        ? 'bg-[#c2593f] text-white'
+                        : isNight
+                        ? 'text-[#decab2] hover:bg-[#ffffff]/10'
+                        : 'text-[#5f4634] hover:bg-[#8a6445]/12'
+                    }`}
+                  >
+                    我家与草坪
+                  </button>
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    onClick={handleUtilityClick(() => setRoomMenuTab('neighbors'))}
+                    className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                      roomMenuTab === 'neighbors'
+                        ? 'bg-[#4677a0] text-white'
+                        : isNight
+                        ? 'text-[#cde2f5] hover:bg-[#ffffff]/10'
+                        : 'text-[#315d82] hover:bg-[#4677a0]/14'
+                    }`}
+                  >
+                    小晴与小宇家
+                  </button>
+                </div>
                 <button
                   type="button"
                   tabIndex={-1}
@@ -335,44 +396,62 @@ export const GameHud: React.FC<GameHudProps> = ({
                 </button>
               </div>
               <div className="space-y-2">
-                {([4, 3, 2, 1] as FloorNumber[]).map((floorNum) => (
-                  <div key={floorNum}>
-                    <div className={`mb-1 text-[11px] font-medium ${subTextClass}`}>
-                      {floorNum === 4
-                        ? '屋顶 · 砖砌大烟囱（顺爬梯进入）'
-                        : floorNum === 3
-                        ? '三楼 · 三角屋顶阁楼'
-                        : floorNum === 2
-                        ? '二楼 · 方正房间'
-                        : '一楼（含餐厅）· 室外草坪与邻居家'}
+                {([4, 3, 2, 1] as FloorNumber[]).map((floorNum) => {
+                  const floorRooms = ROOMS.filter((r) => {
+                    const isNeighborRoom =
+                      r.id === 'neighbor_yard' ||
+                      r.id === 'neighbor_house' ||
+                      r.id.startsWith('twin_');
+                    return r.floor === floorNum && (roomMenuTab === 'neighbors' ? isNeighborRoom : !isNeighborRoom);
+                  });
+                  if (floorRooms.length === 0) return null;
+                  return (
+                    <div key={floorNum}>
+                      <div className={`mb-1 text-[11px] font-medium ${subTextClass}`}>
+                        {roomMenuTab === 'neighbors'
+                          ? floorNum === 4
+                            ? '小宇家屋顶 · 同款可爬烟囱'
+                            : floorNum === 3
+                            ? '小宇家三楼 · 同款三角阁楼'
+                            : floorNum === 2
+                            ? '小宇家二楼 · 同款方正房间'
+                            : '邻里小院 · 小晴茶室 · 小宇家一楼'
+                          : floorNum === 4
+                          ? '屋顶 · 砖砌大烟囱（顺爬梯进入）'
+                          : floorNum === 3
+                          ? '三楼 · 三角屋顶阁楼'
+                          : floorNum === 2
+                          ? '二楼 · 方正房间'
+                          : '一楼（含餐厅）· 室外草坪与帐篷'}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {floorRooms.map((room) => {
+                          const isCurrent = hud.room.id === room.id;
+                          return (
+                            <button
+                              key={room.id}
+                              type="button"
+                              tabIndex={-1}
+                              onClick={handleUtilityClick(() => {
+                                onSelectRoom(room.id);
+                                setRoomMenuOpen(false);
+                              })}
+                              className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                                isCurrent
+                                  ? 'bg-[#c2593f] text-white'
+                                  : isNight
+                                  ? 'bg-[#ffffff]/10 text-[#f2e7d8] hover:bg-[#ffffff]/18'
+                                  : 'bg-[#8a6445]/10 text-[#473325] hover:bg-[#8a6445]/20'
+                              }`}
+                            >
+                              {room.shortName}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {ROOMS.filter((r) => r.floor === floorNum).map((room) => {
-                        const isCurrent = hud.room.id === room.id;
-                        return (
-                          <button
-                            key={room.id}
-                            type="button"
-                            tabIndex={-1}
-                            onClick={handleUtilityClick(() => {
-                              onSelectRoom(room.id);
-                              setRoomMenuOpen(false);
-                            })}
-                            className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                              isCurrent
-                                ? 'bg-[#c2593f] text-white'
-                                : isNight
-                                ? 'bg-[#ffffff]/10 text-[#f2e7d8] hover:bg-[#ffffff]/18'
-                                : 'bg-[#8a6445]/10 text-[#473325] hover:bg-[#8a6445]/20'
-                            }`}
-                          >
-                            {room.shortName}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

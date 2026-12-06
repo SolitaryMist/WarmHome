@@ -3,6 +3,7 @@ import {
   HOUSE_BODY,
   HouseInteractiveState,
   NEIGHBOR_HOUSE,
+  TWIN_HOUSE_BODY,
 } from './houseLayout';
 import { NeighborState } from './neighbor';
 
@@ -848,9 +849,34 @@ export function drawNeighborWorldAndCottage(
   // Small wooden sign on roof gable: "邻居小晴家"
   drawPlaque(ctx, roofApexX, 504, '邻居小晴家', 74, isNight, 'teal');
 
-  // === 4. FAR-RIGHT ORCHARD TREE FRAMING THE WORLD ===
-  drawRightSideTree(ctx, 3022, groundY, isNight);
-  drawHydrangeaBush(ctx, 2990, groundY, isNight, '#F2C14E');
+  // === 3b. SIDE GARDEN PASSAGE OUT OF XIAOQING'S COTTAGE -> XIAOYU'S IDENTICAL 3-STORY HOUSE (x = 2968..3108) ===
+  ctx.fillStyle = isNight ? '#5C402C' : '#7D553A';
+  roundRect(ctx, rightX - 14, groundY - 96, 18, 96, 4);
+  ctx.fill();
+  ctx.fillStyle = isNight ? '#2B3E44' : '#DCEBE8';
+  roundRect(ctx, rightX - 10, groundY - 90, 12, 90, 3);
+  ctx.fill();
+  ctx.fillStyle = isNight ? '#355A60' : '#4A7C82';
+  ctx.beginPath();
+  ctx.moveTo(rightX - 2, groundY - 108);
+  ctx.lineTo(rightX + 30, groundY - 96);
+  ctx.lineTo(rightX + 30, groundY - 90);
+  ctx.lineTo(rightX - 2, groundY - 101);
+  ctx.closePath();
+  ctx.fill();
+
+  // Garden stepping stones & blooming hydrangea linking 小晴家 to 小宇家's front porch
+  ctx.fillStyle = isNight ? '#4C565E' : '#DDD3C2';
+  for (const sx of [2996, 3042, 3088]) {
+    ctx.beginPath();
+    ctx.ellipse(sx, groundY + 7, 16, 5.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  drawHydrangeaBush(ctx, 3004, groundY, isNight, '#F2C14E');
+
+  // === 4. FAR-RIGHT ORCHARD TREE FRAMING THE WORLD (right of Xiaoyu's Twin House!) ===
+  drawRightSideTree(ctx, TWIN_HOUSE_BODY.rightX + 70, groundY, isNight);
+  drawHydrangeaBush(ctx, TWIN_HOUSE_BODY.rightX + 36, groundY, isNight, '#8EBBE0');
 
   ctx.restore();
 }
@@ -864,7 +890,8 @@ export function drawNeighborCharacter(
   neighbor: NeighborState,
   time: number,
   isNight: boolean,
-  hideEmote = false
+  hideEmote = false,
+  liftEmote = false
 ): void {
   const isWalking = neighbor.pose === 'walk';
   const isWaving = neighbor.pose === 'wave' || neighbor.waveTimer > 0;
@@ -889,6 +916,183 @@ export function drawNeighborCharacter(
 
   ctx.translate(0, bob);
 
+  const isXiaoyu = neighbor.id === 'xiaoyu';
+
+  if (isXiaoyu) {
+    // === NEIGHBOR XIAOYU (邻居小宇): Sky-blue pullover hoodie, khaki pants & dark-navy fluffy hair ===
+    const legY = -14;
+    ctx.save();
+    ctx.translate(-4.5, legY);
+    ctx.rotate(walkSwing * 0.52);
+    ctx.fillStyle = '#C5A477';
+    roundRect(ctx, -3, 0, 6, 11, 2);
+    ctx.fill();
+    ctx.fillStyle = '#3B526B';
+    roundRect(ctx, -3.5, 9, 8, 5, 2.2);
+    ctx.fill();
+    ctx.fillStyle = '#FAF7F0';
+    ctx.fillRect(-3.5, 12.5, 8, 1.5);
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(4.5, legY);
+    ctx.rotate(-walkSwing * 0.52);
+    ctx.fillStyle = '#B7966B';
+    roundRect(ctx, -3, 0, 6, 11, 2);
+    ctx.fill();
+    ctx.fillStyle = '#3B526B';
+    roundRect(ctx, -3.5, 9, 8, 5, 2.2);
+    ctx.fill();
+    ctx.fillStyle = '#FAF7F0';
+    ctx.fillRect(-3.5, 12.5, 8, 1.5);
+    ctx.restore();
+
+    // Sky-blue hoodie torso + kangaroo pocket + cream drawstrings
+    ctx.fillStyle = '#4E82A8';
+    roundRect(ctx, -10.5, -35, 21, 22, 6);
+    ctx.fill();
+    ctx.fillStyle = '#3F6F94';
+    roundRect(ctx, -6.5, -23, 13, 8, 3);
+    ctx.fill();
+    ctx.strokeStyle = '#FFF9EE';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-2.5, -34);
+    ctx.lineTo(-2.5, -26);
+    ctx.moveTo(2.5, -34);
+    ctx.lineTo(2.5, -26);
+    ctx.stroke();
+
+    const leftArmAngle = isWaving && neighbor.facing < 0
+      ? 2.4 + Math.sin(time * 13) * 0.35
+      : isWalking
+      ? -walkSwing * 0.45
+      : 0.08;
+    const rightArmAngle = isWaving && neighbor.facing > 0
+      ? -2.4 - Math.sin(time * 13) * 0.35
+      : isWalking
+      ? walkSwing * 0.45
+      : -0.08;
+
+    ctx.save();
+    ctx.translate(-10.5, -32);
+    ctx.rotate(leftArmAngle);
+    ctx.fillStyle = '#44759A';
+    roundRect(ctx, -2.5, 0, 5, 12.5, 2.5);
+    ctx.fill();
+    ctx.fillStyle = '#F7D8BC';
+    ctx.beginPath();
+    ctx.arc(0, 13.5, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(10.5, -32);
+    ctx.rotate(rightArmAngle);
+    ctx.fillStyle = '#5B8FB5';
+    roundRect(ctx, -2.5, 0, 5, 12.5, 2.5);
+    ctx.fill();
+    ctx.fillStyle = '#F7D8BC';
+    ctx.beginPath();
+    ctx.arc(0, 13.5, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Head & Fluffy Dark-Navy Short Hair
+    const headY = -46;
+    ctx.fillStyle = '#F8DAC0';
+    ctx.beginPath();
+    ctx.arc(0, headY, 11.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#2F3B4D';
+    ctx.beginPath();
+    ctx.arc(0, headY - 2.5, 12.3, Math.PI * 0.9, Math.PI * 2.1);
+    ctx.fill();
+    // Playful hair tuft
+    ctx.beginPath();
+    ctx.ellipse(neighbor.facing * -3, headY - 13.5, 5.5, 3.2, -0.25 * neighbor.facing, 0, Math.PI * 2);
+    ctx.fill();
+
+    const eyeOffsetX = neighbor.facing * 2.8;
+    const isBlinking = Math.sin(time * 1.4 + 0.7) > 0.985;
+    if (isBlinking || isHappy || isWaving) {
+      ctx.strokeStyle = '#2A2320';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(eyeOffsetX - 3, headY - 0.5, 2, Math.PI * 1.1, Math.PI * 1.9);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(eyeOffsetX + 3, headY - 0.5, 2, Math.PI * 1.1, Math.PI * 1.9);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = '#2A2320';
+      ctx.beginPath();
+      ctx.arc(eyeOffsetX - 3, headY - 1, 1.7, 0, Math.PI * 2);
+      ctx.arc(eyeOffsetX + 3, headY - 1, 1.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(235, 132, 124, 0.42)';
+    ctx.beginPath();
+    ctx.arc(eyeOffsetX - 5.5, headY + 2.5, 2.1, 0, Math.PI * 2);
+    ctx.arc(eyeOffsetX + 5.5, headY + 2.5, 2.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#6B4230';
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.arc(eyeOffsetX, headY + 2, 2.8, 0.15, Math.PI - 0.15);
+    ctx.stroke();
+
+    // Name badge below feet
+    ctx.save();
+    ctx.translate(0, -bob);
+    const tagText = neighbor.followingPlayer ? '邻居小宇 · 同行中' : '邻居小宇';
+    ctx.font = '600 10.5px "Noto Sans SC", sans-serif';
+    const tagW = ctx.measureText(tagText).width + 12;
+    ctx.fillStyle = isNight ? 'rgba(30, 44, 58, 0.9)' : 'rgba(244, 250, 255, 0.94)';
+    roundRect(ctx, -tagW / 2, 6, tagW, 17, 8);
+    ctx.fill();
+    ctx.strokeStyle = isNight ? 'rgba(130, 182, 224, 0.45)' : 'rgba(78, 130, 168, 0.46)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = isNight ? '#D9ECFA' : '#2E5A7B';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(tagText, 0, 14.8);
+    ctx.restore();
+
+    if (!hideEmote && neighbor.emoteText && neighbor.emoteTimer > 0) {
+      const fade = Math.min(1, neighbor.emoteTimer * 2.2);
+      ctx.save();
+      ctx.globalAlpha = fade;
+      ctx.font = '500 12px "Noto Sans SC", sans-serif';
+      const textW = ctx.measureText(neighbor.emoteText).width + 18;
+      const bx = -textW / 2;
+      const by = headY - (liftEmote ? 70 : 40);
+      ctx.fillStyle = 'rgba(244, 250, 255, 0.96)';
+      roundRect(ctx, bx, by, textW, 24, 10);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(78, 130, 168, 0.42)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-4, by + 24);
+      ctx.lineTo(0, by + 29);
+      ctx.lineTo(4, by + 24);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#244158';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(neighbor.emoteText, 0, by + 12.5);
+      ctx.restore();
+    }
+
+    ctx.restore();
+    return;
+  }
+
+  // === NEIGHBOR XIAOQING (邻居小晴): Sage cardigan, mustard skirt & daisy bun ===
   // Legs & cute brown shoes
   const legY = -12;
   ctx.save();
@@ -1073,7 +1277,7 @@ export function drawNeighborCharacter(
     ctx.font = '500 12px "Noto Sans SC", sans-serif';
     const textW = ctx.measureText(neighbor.emoteText).width + 18;
     const bx = -textW / 2;
-    const by = headY - 40;
+    const by = headY - (liftEmote ? 70 : 40);
     ctx.fillStyle = 'rgba(245, 252, 250, 0.96)';
     roundRect(ctx, bx, by, textW, 24, 10);
     ctx.fill();

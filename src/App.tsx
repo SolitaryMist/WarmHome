@@ -18,7 +18,7 @@ import {
   createInitialInteractiveState,
 } from './game/houseLayout';
 import { CharacterState, MoveInput } from './game/navigation';
-import { NeighborInteractOutcome } from './game/neighbor';
+import { NeighborId, NeighborInteractOutcome } from './game/neighbor';
 import { soundEngine } from './game/sound';
 
 type GameState = 'title' | 'playing' | 'paused';
@@ -42,7 +42,7 @@ export default function App() {
     pose: 'idle',
     activeItemId: null,
     nearestInteractable: null,
-    neighborFollowing: false,
+    followingNeighbors: [],
   });
   const [exploredRooms, setExploredRooms] = useState<Set<RoomId>>(() => new Set(['entrance']));
   const [muted, setMuted] = useState(false);
@@ -133,7 +133,7 @@ export default function App() {
       char.emoteText = '在烟囱里吹出一个大烟圈！呼——';
       char.emoteTimer = 2.6;
       soundEngine.playChime();
-      canvasHandleRef.current?.sparkleAt(CHIMNEY_SPEC.centerX, CHIMNEY_SPEC.topY - 8, '#FFFFFF');
+      canvasHandleRef.current?.sparkleAt(item.x, CHIMNEY_SPEC.topY - 8, '#FFFFFF');
       setHouseState((prev) => ({ ...prev, chimneyRingTimer: 2.8 }));
       window.setTimeout(() => {
         setHouseState((prev) => ({ ...prev, chimneyRingTimer: 0 }));
@@ -189,11 +189,11 @@ export default function App() {
       if (item.kind === 'food_tray') {
         const currentIdx = prev.carryingFood
           ? FOOD_DISHES.findIndex((d) => d.id === prev.carryingFood)
-          : item.id === 'kitchen_food_2f'
+          : item.id === 'kitchen_food_2f' || item.id === 'twin_kitchen_food_2f'
           ? 0
           : -1;
         const nextDish = FOOD_DISHES[(currentIdx + 1) % FOOD_DISHES.length];
-        char.emoteText = `端起热腾腾的${nextDish.name}，去餐厅吃吧！`;
+        char.emoteText = `端起热腾腾的${nextDish.name}，去餐厅吃或请邻居吃吧！`;
         char.emoteTimer = 2.6;
         soundEngine.playChime();
         return { ...prev, carryingFood: nextDish.id };
@@ -206,7 +206,7 @@ export default function App() {
           char.emoteText = `把${served.name}端上饭桌开吃啦，真香！`;
           char.emoteTimer = 2.6;
           soundEngine.playChime();
-          canvasHandleRef.current?.heartsAt(1546, 668);
+          canvasHandleRef.current?.heartsAt(item.x, 668);
           return {
             ...prev,
             carryingFood: null,
@@ -218,7 +218,7 @@ export default function App() {
           char.emoteText = '啊呜啊呜，厨房做的热饭真好吃！';
           char.emoteTimer = 2.4;
           soundEngine.playChime();
-          canvasHandleRef.current?.heartsAt(1546, 668);
+          canvasHandleRef.current?.heartsAt(item.x, 668);
           return { ...prev, mealsEaten: prev.mealsEaten + 1 };
         }
         char.emoteText = '先去厨房端一碗热饭来餐厅吃吧！';
@@ -334,9 +334,10 @@ export default function App() {
     setHouseState((prev) => ({
       ...prev,
       carryingFood: outcome.fedDish ? null : prev.carryingFood,
-      neighborCakeCount: outcome.fedDish
-        ? Math.min(3, prev.neighborCakeCount + 1)
-        : prev.neighborCakeCount,
+      neighborCakeCount:
+        outcome.fedDish && outcome.neighborId === 'xiaoqing'
+          ? Math.min(3, prev.neighborCakeCount + 1)
+          : prev.neighborCakeCount,
       neighborFriendship: outcome.friendship,
     }));
   }, []);
@@ -408,8 +409,8 @@ export default function App() {
     canvasHandleRef.current?.goToYard();
   }, []);
 
-  const handleGoNeighbor = useCallback(() => {
-    canvasHandleRef.current?.goToNeighbor();
+  const handleGoNeighbor = useCallback((id: NeighborId) => {
+    canvasHandleRef.current?.goToNeighbor(id);
   }, []);
 
   const handleSelectFloor = useCallback((floor: FloorNumber) => {

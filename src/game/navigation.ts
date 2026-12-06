@@ -1,4 +1,5 @@
 import {
+  BuildingId,
   CHIMNEY_SPEC,
   FLOORS,
   FloorNumber,
@@ -11,6 +12,11 @@ import {
   RoomSpec,
   STAIRS,
   StairConnector,
+  TWIN_BUILDING_BOUNDARY_X,
+  TWIN_CHIMNEY_SPEC,
+  TWIN_HOUSE_BODY,
+  TWIN_HOUSE_OFFSET_X,
+  TWIN_ROOF_TRIANGLE,
   getRoofInteriorBoundsAtY,
 } from './houseLayout';
 
@@ -67,19 +73,34 @@ export function createInitialCharacter(): CharacterState {
     walkCycle: 0,
     activeItemId: null,
     path: [],
-    emoteText: '隔壁搬来了热心邻居小晴，向右走或点「邻居」去串门吧！',
+    emoteText: '隔壁有小晴家和小宇的同款三层小屋，快去串门逛逛吧！',
     emoteTimer: 3.8,
     squashX: 1,
     squashY: 1,
   };
 }
 
+export function getBuildingAtX(x: number): BuildingId {
+  return x >= TWIN_BUILDING_BOUNDARY_X ? 'twin' : 'main';
+}
+
 /**
  * Clamps an x coordinate within the legal walkable horizontal bounds of a floor.
+ * On Floors 2–4, keeps the character inside their current building ('main' or 'twin')
+ * so they never walk through mid-air between houses.
  */
-export function clampXForFloor(floor: FloorNumber, x: number): number {
+export function clampXForFloor(
+  floor: FloorNumber,
+  x: number,
+  referenceX?: number
+): number {
   const spec = FLOORS[floor];
-  return Math.max(spec.walkMinX, Math.min(spec.walkMaxX, x));
+  if (floor === 1) {
+    return Math.max(spec.walkMinX, Math.min(spec.walkMaxX, x));
+  }
+  const building = getBuildingAtX(referenceX ?? x);
+  const offset = building === 'twin' ? TWIN_HOUSE_OFFSET_X : 0;
+  return Math.max(spec.walkMinX + offset, Math.min(spec.walkMaxX + offset, x));
 }
 
 /**
@@ -120,14 +141,14 @@ export function resolveHouseClickTarget(
     }
   }
 
-  // 1b. Neighbor's Garden Lane & Neighbor's Cozy Cutaway Cottage (right of the house)
-  if (worldX >= HOUSE_BODY.rightX - 10 && worldX <= NEIGHBOR_HOUSE.rightX + 32) {
+  // 1b. Neighbor 1 (Xiaoqing)'s Garden Lane & Cozy Cutaway Cottage (right of our house)
+  if (worldX >= HOUSE_BODY.rightX - 10 && worldX <= TWIN_HOUSE_BODY.leftX + 12) {
     if (worldY >= NEIGHBOR_HOUSE.roofApexY && worldY <= FLOORS[1].floorY + 42) {
       return { floor: 1, x: clampXForFloor(1, worldX) };
     }
   }
 
-  // 2. Rectangular 1F & 2F House Body
+  // 2. Rectangular 1F & 2F Main House Body
   if (
     worldX >= HOUSE_BODY.leftX - 8 &&
     worldX <= HOUSE_BODY.rightX + 8 &&
@@ -137,11 +158,25 @@ export function resolveHouseClickTarget(
     const targetFloor: FloorNumber = worldY <= FLOORS[2].floorY + 8 ? 2 : 1;
     return {
       floor: targetFloor,
-      x: clampXForFloor(targetFloor, worldX),
+      x: clampXForFloor(targetFloor, worldX, worldX),
     };
   }
 
-  // 3. Rooftop Climbable Chimney (Floor 4)
+  // 2b. Neighbor 2 (Xiaoyu)'s Identical Rectangular 1F & 2F Twin House Body
+  if (
+    worldX >= TWIN_HOUSE_BODY.leftX - 8 &&
+    worldX <= TWIN_HOUSE_BODY.rightX + 8 &&
+    worldY >= TWIN_HOUSE_BODY.topY &&
+    worldY <= TWIN_HOUSE_BODY.baseY + 26
+  ) {
+    const targetFloor: FloorNumber = worldY <= FLOORS[2].floorY + 8 ? 2 : 1;
+    return {
+      floor: targetFloor,
+      x: clampXForFloor(targetFloor, worldX, worldX),
+    };
+  }
+
+  // 3. Rooftop Climbable Chimney (Main House Floor 4)
   if (
     worldX >= CHIMNEY_SPEC.outerLeftX - 10 &&
     worldX <= CHIMNEY_SPEC.outerRightX + 10 &&
@@ -150,17 +185,40 @@ export function resolveHouseClickTarget(
   ) {
     return {
       floor: 4,
-      x: clampXForFloor(4, worldX),
+      x: clampXForFloor(4, worldX, CHIMNEY_SPEC.centerX),
     };
   }
 
-  // 4. Triangular Roof 3F Attic
+  // 3b. Rooftop Climbable Chimney (Neighbor Xiaoyu's Identical Twin House Floor 4)
+  if (
+    worldX >= TWIN_CHIMNEY_SPEC.outerLeftX - 10 &&
+    worldX <= TWIN_CHIMNEY_SPEC.outerRightX + 10 &&
+    worldY >= TWIN_CHIMNEY_SPEC.topY - 36 &&
+    worldY <= 205
+  ) {
+    return {
+      floor: 4,
+      x: clampXForFloor(4, worldX, TWIN_CHIMNEY_SPEC.centerX),
+    };
+  }
+
+  // 4. Triangular Roof 3F Attic (Main House)
   if (worldY >= ROOF_TRIANGLE.apexY + 12 && worldY < HOUSE_BODY.topY + 8) {
     const bounds = getRoofInteriorBoundsAtY(worldY, -20);
     if (worldX >= bounds.left && worldX <= bounds.right) {
       return {
         floor: 3,
-        x: clampXForFloor(3, worldX),
+        x: clampXForFloor(3, worldX, worldX),
+      };
+    }
+    // 4b. Triangular Roof 3F Attic (Neighbor Xiaoyu's Identical Twin House)
+    if (
+      worldX >= bounds.left + TWIN_HOUSE_OFFSET_X &&
+      worldX <= bounds.right + TWIN_HOUSE_OFFSET_X
+    ) {
+      return {
+        floor: 3,
+        x: clampXForFloor(3, worldX, TWIN_ROOF_TRIANGLE.apexX),
       };
     }
   }
@@ -168,8 +226,13 @@ export function resolveHouseClickTarget(
   return null;
 }
 
-export function findStairBetween(a: FloorNumber, b: FloorNumber): StairConnector | null {
+export function findStairBetween(
+  a: FloorNumber,
+  b: FloorNumber,
+  building: BuildingId = 'main'
+): StairConnector | null {
   for (const stair of STAIRS) {
+    if (stair.building !== building) continue;
     if (
       (stair.fromFloor === a && stair.toFloor === b) ||
       (stair.fromFloor === b && stair.toFloor === a)
@@ -182,7 +245,7 @@ export function findStairBetween(a: FloorNumber, b: FloorNumber): StairConnector
 
 /**
  * Computes a clean sequence of walk/climb waypoints from the character's current
- * floor/position to any target floor and x-coordinate (including walking out to the yard!).
+ * floor/position to any target floor and x-coordinate across both 3-story houses & outdoor zones!
  */
 export function computePathToTarget(
   currentFloor: FloorNumber,
@@ -190,10 +253,47 @@ export function computePathToTarget(
   targetFloor: FloorNumber,
   rawTargetX: number
 ): Waypoint[] {
-  const targetX = clampXForFloor(targetFloor, rawTargetX);
+  const targetX = clampXForFloor(targetFloor, rawTargetX, rawTargetX);
+  const srcBuilding = getBuildingAtX(currentX);
+  const dstBuilding = getBuildingAtX(targetX);
   const waypoints: Waypoint[] = [];
 
-  if (currentFloor === targetFloor) {
+  const appendVerticalLegs = (
+    fromFloor: FloorNumber,
+    fromX: number,
+    toFloor: FloorNumber,
+    building: BuildingId
+  ): { floor: FloorNumber; x: number } => {
+    let floorCursor: FloorNumber = fromFloor;
+    let xCursor = fromX;
+    if (fromFloor === toFloor) return { floor: floorCursor, x: xCursor };
+    const stepDir: 1 | -1 = toFloor > fromFloor ? 1 : -1;
+    while (floorCursor !== toFloor) {
+      const nextFloor = (floorCursor + stepDir) as FloorNumber;
+      const connector = findStairBetween(floorCursor, nextFloor, building);
+      if (!connector) break;
+      if (Math.abs(connector.x - xCursor) > 2) {
+        waypoints.push({
+          x: connector.x,
+          y: FLOORS[floorCursor].floorY,
+          floor: floorCursor,
+          kind: 'walk',
+        });
+      }
+      waypoints.push({
+        x: connector.x,
+        y: FLOORS[nextFloor].floorY,
+        floor: nextFloor,
+        kind: 'climb',
+      });
+      floorCursor = nextFloor;
+      xCursor = connector.x;
+    }
+    return { floor: floorCursor, x: xCursor };
+  };
+
+  // Same floor & same building (or Floor 1 continuous ground!)
+  if (currentFloor === targetFloor && (currentFloor === 1 || srcBuilding === dstBuilding)) {
     if (Math.abs(targetX - currentX) > 3) {
       waypoints.push({
         x: targetX,
@@ -205,36 +305,20 @@ export function computePathToTarget(
     return waypoints;
   }
 
-  const stepDir: 1 | -1 = targetFloor > currentFloor ? 1 : -1;
-  let floorCursor: FloorNumber = currentFloor;
-  let xCursor = currentX;
-
-  while (floorCursor !== targetFloor) {
-    const nextFloor = (floorCursor + stepDir) as FloorNumber;
-    const connector = findStairBetween(floorCursor, nextFloor);
-    if (!connector) break;
-
-    if (Math.abs(connector.x - xCursor) > 2) {
-      waypoints.push({
-        x: connector.x,
-        y: FLOORS[floorCursor].floorY,
-        floor: floorCursor,
-        kind: 'walk',
-      });
-    }
-
-    waypoints.push({
-      x: connector.x,
-      y: FLOORS[nextFloor].floorY,
-      floor: nextFloor,
-      kind: 'climb',
-    });
-
-    floorCursor = nextFloor;
-    xCursor = connector.x;
+  // Moving between buildings while above Floor 1: descend to 1F -> walk across -> climb up!
+  let cursorFloor: FloorNumber = currentFloor;
+  let cursorX = currentX;
+  if (srcBuilding !== dstBuilding && cursorFloor > 1) {
+    const landed = appendVerticalLegs(cursorFloor, cursorX, 1, srcBuilding);
+    cursorFloor = landed.floor;
+    cursorX = landed.x;
   }
 
-  if (Math.abs(targetX - xCursor) > 3) {
+  const climbed = appendVerticalLegs(cursorFloor, cursorX, targetFloor, dstBuilding);
+  cursorFloor = climbed.floor;
+  cursorX = climbed.x;
+
+  if (Math.abs(targetX - cursorX) > 3) {
     waypoints.push({
       x: targetX,
       y: FLOORS[targetFloor].floorY,
@@ -325,11 +409,12 @@ export function stepCharacterMovement(
     }
   }
 
-  // Handle Up / Down floor climbing via keyboard (including 3F <-> 4F chimney ladder!)
+  // Handle Up / Down floor climbing via keyboard (in whichever 3-story house you're standing in!)
   if (hasVerticalKey && char.path.length === 0) {
     const desiredFloor = (char.floor + (input.up ? 1 : -1)) as FloorNumber;
     if (desiredFloor >= 1 && desiredFloor <= 4) {
-      const stair = findStairBetween(char.floor, desiredFloor);
+      const building = getBuildingAtX(char.x);
+      const stair = findStairBetween(char.floor, desiredFloor, building);
       if (stair) {
         char.path = computePathToTarget(char.floor, char.x, desiredFloor, stair.x);
       }
@@ -341,7 +426,7 @@ export function stepCharacterMovement(
     const dir: 1 | -1 = input.right ? 1 : -1;
     char.facing = dir;
     const prevX = char.x;
-    const nextX = clampXForFloor(char.floor, char.x + dir * WALK_SPEED * dt);
+    const nextX = clampXForFloor(char.floor, char.x + dir * WALK_SPEED * dt, char.x);
     const delta = Math.abs(nextX - prevX);
     char.x = nextX;
     char.y = FLOORS[char.floor].floorY;

@@ -17,7 +17,21 @@ export type RoomId =
   | 'bedroom_3f'
   | 'chimney_4f'
   | 'neighbor_yard'
-  | 'neighbor_house';
+  | 'neighbor_house'
+  | 'twin_entrance'
+  | 'twin_living'
+  | 'twin_dining'
+  | 'twin_kitchen_1f'
+  | 'twin_bedroom_1f'
+  | 'twin_toilet_1f'
+  | 'twin_bathroom_2f'
+  | 'twin_bedroom_2f'
+  | 'twin_kitchen_2f'
+  | 'twin_warehouse_3f'
+  | 'twin_bedroom_3f'
+  | 'twin_chimney_4f';
+
+export type BuildingId = 'main' | 'twin';
 
 export type FoodDishId = 'soup_rice' | 'noodles' | 'dumplings';
 
@@ -79,6 +93,7 @@ export interface RoomSpec {
 
 export interface StairConnector {
   id: string;
+  building: BuildingId;
   fromFloor: FloorNumber;
   toFloor: FloorNumber;
   x: number;
@@ -184,9 +199,13 @@ export interface HouseInteractiveState {
   neighborFriendship: number;
 }
 
-// Expansive scrolling world: park + tent + yard on left, 3-story house in center, Neighbor's Garden & Cottage on right!
-export const WORLD_WIDTH = 3080;
+// Expansive scrolling world: park + tent + yard -> our 3F house -> Xiaoyu's identical 3F house next to Xiaoqing's cottage!
+export const WORLD_WIDTH = 4340;
 export const WORLD_HEIGHT = 820;
+
+// Exact horizontal shift placing Neighbor 2 (Xiaoyu)'s identical 3-story twin house on the right!
+export const TWIN_HOUSE_OFFSET_X = 2040;
+export const TWIN_BUILDING_BOUNDARY_X = 2968;
 
 // Enlarged classic rectangular 2-story house body capped by a triangular pitched roof (3F attic)
 export const HOUSE_BODY = {
@@ -197,7 +216,16 @@ export const HOUSE_BODY = {
   wallThickness: 14,
 } as const;
 
-// Charming Neighbor's Cozy Cutaway Cottage right next door on the right!
+// Neighbor 2 (邻居小宇)'s identical 3-story rectangular-body + triangular-roof twin house!
+export const TWIN_HOUSE_BODY = {
+  leftX: HOUSE_BODY.leftX + TWIN_HOUSE_OFFSET_X, // 3108
+  rightX: HOUSE_BODY.rightX + TWIN_HOUSE_OFFSET_X, // 4208
+  topY: HOUSE_BODY.topY,
+  baseY: HOUSE_BODY.baseY,
+  wallThickness: HOUSE_BODY.wallThickness,
+} as const;
+
+// Charming Neighbor 1 (邻居小晴)'s Cozy Cutaway Cottage between our house and Neighbor 2's twin house!
 export const NEIGHBOR_HOUSE = {
   leftX: 2456,
   rightX: 2968,
@@ -220,6 +248,15 @@ export const ROOF_TRIANGLE = {
   wallInset: 24,
 } as const;
 
+export const TWIN_ROOF_TRIANGLE = {
+  apexX: ROOF_TRIANGLE.apexX + TWIN_HOUSE_OFFSET_X, // 3658
+  apexY: ROOF_TRIANGLE.apexY,
+  eaveLeftX: ROOF_TRIANGLE.eaveLeftX + TWIN_HOUSE_OFFSET_X, // 3066
+  eaveRightX: ROOF_TRIANGLE.eaveRightX + TWIN_HOUSE_OFFSET_X, // 4250
+  baseY: ROOF_TRIANGLE.baseY,
+  wallInset: ROOF_TRIANGLE.wallInset,
+} as const;
+
 // Climbable cutaway brick chimney rising from 3F through the right roof slope!
 export const CHIMNEY_SPEC = {
   centerX: 1848,
@@ -230,6 +267,17 @@ export const CHIMNEY_SPEC = {
   topY: 98,
   platformY: 148,
   bottomY: 348,
+} as const;
+
+export const TWIN_CHIMNEY_SPEC = {
+  centerX: CHIMNEY_SPEC.centerX + TWIN_HOUSE_OFFSET_X, // 3888
+  outerLeftX: CHIMNEY_SPEC.outerLeftX + TWIN_HOUSE_OFFSET_X, // 3852
+  outerRightX: CHIMNEY_SPEC.outerRightX + TWIN_HOUSE_OFFSET_X, // 3924
+  innerLeftX: CHIMNEY_SPEC.innerLeftX + TWIN_HOUSE_OFFSET_X, // 3864
+  innerRightX: CHIMNEY_SPEC.innerRightX + TWIN_HOUSE_OFFSET_X, // 3912
+  topY: CHIMNEY_SPEC.topY,
+  platformY: CHIMNEY_SPEC.platformY,
+  bottomY: CHIMNEY_SPEC.bottomY,
 } as const;
 
 /**
@@ -259,7 +307,7 @@ export const FLOORS: Record<FloorNumber, FloorSpec> = {
     floorY: 716,
     ceilingY: 544,
     walkMinX: 72,
-    walkMaxX: 2936,
+    walkMaxX: 4178,
   },
   2: {
     floor: 2,
@@ -498,8 +546,8 @@ export const ROOMS: RoomSpec[] = [
   {
     id: 'neighbor_house',
     floor: 1,
-    name: '邻居家 · 暖心茶室',
-    shortName: '邻居家',
+    name: '邻居小晴家 · 暖心茶室',
+    shortName: '小晴家',
     description: '热心邻居小晴的青顶小屋！屋里有摆满草莓蛋糕的下午茶桌、黑胶唱片机和阳光窗边沙发。',
     minX: 2456,
     maxX: 2968,
@@ -507,11 +555,157 @@ export const ROOMS: RoomSpec[] = [
     accentColor: '#4A7C82',
     floorColor: '#C9A479',
   },
+  // Neighbor 2 (邻居小宇)'s Identical 3-Story House (same structure & rooms as our house!)
+  {
+    id: 'twin_entrance',
+    floor: 1,
+    name: '小宇家 · 一楼大门口',
+    shortName: '小宇家门口',
+    description: '邻居小宇的同款三层小屋大门口！门口同样摆着漂亮花瓶，走进去就是和他家一样的温馨三层房间。',
+    minX: 2968,
+    maxX: 1180 + TWIN_HOUSE_OFFSET_X,
+    wallColor: '#F3ECE0',
+    accentColor: '#C2593F',
+    floorColor: '#B89B7A',
+  },
+  {
+    id: 'twin_living',
+    floor: 1,
+    name: '小宇家 · 一楼客厅',
+    shortName: '小宇客厅',
+    description: '和我们家一模一样的舒适一楼客厅，有柔软沙发、电视机、收纳柜和通往二楼的木楼梯。',
+    minX: 1180 + TWIN_HOUSE_OFFSET_X,
+    maxX: 1458 + TWIN_HOUSE_OFFSET_X,
+    wallColor: '#F7F1E5',
+    accentColor: '#D4824E',
+    floorColor: '#C99E6E',
+  },
+  {
+    id: 'twin_dining',
+    floor: 1,
+    name: '小宇家 · 一楼餐厅',
+    shortName: '小宇餐厅',
+    description: '小宇家的同款一楼餐厅，热饭摆上餐桌就能坐下一起开吃！',
+    minX: 1458 + TWIN_HOUSE_OFFSET_X,
+    maxX: 1634 + TWIN_HOUSE_OFFSET_X,
+    wallColor: '#FBF3E8',
+    accentColor: '#C76E44',
+    floorColor: '#CBA275',
+  },
+  {
+    id: 'twin_kitchen_1f',
+    floor: 1,
+    name: '小宇家 · 一楼厨房',
+    shortName: '小宇一楼厨房',
+    description: '小宇家同款一楼厨房，灶台正炖着热汤，端起餐盘热饭就能带去餐厅或请邻居吃！',
+    minX: 1634 + TWIN_HOUSE_OFFSET_X,
+    maxX: 1826 + TWIN_HOUSE_OFFSET_X,
+    wallColor: '#FBF4E4',
+    accentColor: '#D69A3F',
+    floorColor: '#D9C8AE',
+  },
+  {
+    id: 'twin_bedroom_1f',
+    floor: 1,
+    name: '小宇家 · 厨房内卧室',
+    shortName: '小宇内卧室',
+    description: '藏在小宇家一楼厨房里面的同款温馨小卧室。',
+    minX: 1826 + TWIN_HOUSE_OFFSET_X,
+    maxX: 2004 + TWIN_HOUSE_OFFSET_X,
+    wallColor: '#F2EAE3',
+    accentColor: '#9D6B77',
+    floorColor: '#C59C72',
+  },
+  {
+    id: 'twin_toilet_1f',
+    floor: 1,
+    name: '小宇家 · 一楼厕所',
+    shortName: '小宇一楼厕所',
+    description: '小宇家一楼厨房内侧的整洁小厕所。',
+    minX: 2004 + TWIN_HOUSE_OFFSET_X,
+    maxX: 2156 + TWIN_HOUSE_OFFSET_X,
+    wallColor: '#E8F0EC',
+    accentColor: '#5B8A82',
+    floorColor: '#CFDAD6',
+  },
+  {
+    id: 'twin_bathroom_2f',
+    floor: 2,
+    name: '小宇家 · 二楼卫生间',
+    shortName: '小宇二楼卫浴',
+    description: '小宇家同款宽敞二楼卫生间，有泡泡浴缸、洗漱镜柜和坐便器。',
+    minX: 1080 + TWIN_HOUSE_OFFSET_X,
+    maxX: 1396 + TWIN_HOUSE_OFFSET_X,
+    wallColor: '#E5EFEF',
+    accentColor: '#55878D',
+    floorColor: '#C9DADA',
+  },
+  {
+    id: 'twin_bedroom_2f',
+    floor: 2,
+    name: '小宇家 · 二楼卧室',
+    shortName: '小宇二楼卧室',
+    description: '小宇家同款二楼大卧室，有大衣柜、木床和通往三楼三角阁楼的木梯。',
+    minX: 1396 + TWIN_HOUSE_OFFSET_X,
+    maxX: 1782 + TWIN_HOUSE_OFFSET_X,
+    wallColor: '#F6EFE6',
+    accentColor: '#C07A54',
+    floorColor: '#C59A6C',
+  },
+  {
+    id: 'twin_kitchen_2f',
+    floor: 2,
+    name: '小宇家 · 二楼厨房',
+    shortName: '小宇二楼厨房',
+    description: '小宇家同款二楼厨房，配备冰箱、灶台和热饭餐台！',
+    minX: 1782 + TWIN_HOUSE_OFFSET_X,
+    maxX: 2156 + TWIN_HOUSE_OFFSET_X,
+    wallColor: '#FAF3E3',
+    accentColor: '#C98A3A',
+    floorColor: '#D6C4A8',
+  },
+  {
+    id: 'twin_warehouse_3f',
+    floor: 3,
+    name: '小宇家 · 三楼仓库',
+    shortName: '小宇三楼仓库',
+    description: '小宇家同款三角形阁楼仓库，堆满木箱货架，角落也放着一张仓库小床！',
+    minX: 1120 + TWIN_HOUSE_OFFSET_X,
+    maxX: 1618 + TWIN_HOUSE_OFFSET_X,
+    wallColor: '#EFE4D2',
+    accentColor: '#8E6240',
+    floorColor: '#B4885D',
+  },
+  {
+    id: 'twin_bedroom_3f',
+    floor: 3,
+    name: '小宇家 · 三楼卧室',
+    shortName: '小宇三楼卧室',
+    description: '小宇家同款三角斜顶秘密卧室，里面同样有通往屋顶烟囱的爬梯！',
+    minX: 1618 + TWIN_HOUSE_OFFSET_X,
+    maxX: 2116 + TWIN_HOUSE_OFFSET_X,
+    wallColor: '#F5EDE4',
+    accentColor: '#5A768C',
+    floorColor: '#BE9368',
+  },
+  {
+    id: 'twin_chimney_4f',
+    floor: 4,
+    name: '小宇家 · 屋顶烟囱',
+    shortName: '小宇家烟囱',
+    description: '爬进了邻居小宇家屋顶的同款砖砌大烟囱，站在这里可以眺望整个街区！',
+    minX: TWIN_CHIMNEY_SPEC.outerLeftX,
+    maxX: TWIN_CHIMNEY_SPEC.outerRightX,
+    wallColor: '#8C4E3C',
+    accentColor: '#D98B5F',
+    floorColor: '#694436',
+  },
 ];
 
 export const STAIRS: StairConnector[] = [
   {
     id: 'stairs_1_2',
+    building: 'main',
     fromFloor: 1,
     toFloor: 2,
     x: 1432,
@@ -521,6 +715,7 @@ export const STAIRS: StairConnector[] = [
   },
   {
     id: 'ladder_2_3',
+    building: 'main',
     fromFloor: 2,
     toFloor: 3,
     x: 1618,
@@ -530,12 +725,43 @@ export const STAIRS: StairConnector[] = [
   },
   {
     id: 'ladder_3_4',
+    building: 'main',
     fromFloor: 3,
     toFloor: 4,
     x: CHIMNEY_SPEC.centerX,
     width: 44,
     kind: 'ladder',
     label: '三楼 ↔ 烟囱爬梯',
+  },
+  {
+    id: 'twin_stairs_1_2',
+    building: 'twin',
+    fromFloor: 1,
+    toFloor: 2,
+    x: 1432 + TWIN_HOUSE_OFFSET_X,
+    width: 48,
+    kind: 'stairs',
+    label: '小宇家一楼 ↔ 二楼楼梯',
+  },
+  {
+    id: 'twin_ladder_2_3',
+    building: 'twin',
+    fromFloor: 2,
+    toFloor: 3,
+    x: 1618 + TWIN_HOUSE_OFFSET_X,
+    width: 46,
+    kind: 'ladder',
+    label: '小宇家二楼 ↔ 三楼阁楼木梯',
+  },
+  {
+    id: 'twin_ladder_3_4',
+    building: 'twin',
+    fromFloor: 3,
+    toFloor: 4,
+    x: TWIN_CHIMNEY_SPEC.centerX,
+    width: 44,
+    kind: 'ladder',
+    label: '小宇家三楼 ↔ 烟囱爬梯',
   },
 ];
 
@@ -1134,6 +1360,35 @@ export const INTERACTABLES: InteractableItem[] = [
     poseY: 700,
   },
 ];
+
+// Clone every single indoor & chimney interactable from our 3-story house into Neighbor Xiaoyu's identical twin house!
+const MAIN_HOUSE_ROOM_IDS = new Set<RoomId>([
+  'entrance',
+  'living',
+  'dining',
+  'kitchen_1f',
+  'bedroom_1f',
+  'toilet_1f',
+  'bathroom_2f',
+  'bedroom_2f',
+  'kitchen_2f',
+  'warehouse_3f',
+  'bedroom_3f',
+  'chimney_4f',
+]);
+
+const TWIN_INTERACTABLES: InteractableItem[] = INTERACTABLES.filter(
+  (item) => MAIN_HOUSE_ROOM_IDS.has(item.roomId) && item.kind !== 'vase_porch'
+).map((item) => ({
+  ...item,
+  id: `twin_${item.id}`,
+  roomId: `twin_${item.roomId}` as RoomId,
+  name: `小宇家${item.name}`,
+  x: item.x + TWIN_HOUSE_OFFSET_X,
+  poseX: item.poseX !== undefined ? item.poseX + TWIN_HOUSE_OFFSET_X : undefined,
+}));
+
+INTERACTABLES.push(...TWIN_INTERACTABLES);
 
 export function createInitialInteractiveState(): HouseInteractiveState {
   return {
